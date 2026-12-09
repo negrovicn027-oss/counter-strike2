@@ -502,6 +502,42 @@ function makeTexture(type) {
   ctx.putImageData(image, 0, 0);
   rctx.putImageData(roughImage, 0, 0);
 
+  // Дополнительные процедурные детали пустынного камня: швы кладки,
+  // выветренные горизонтальные слои и мелкая зернистость без внешних ассетов.
+  if (type === 'stone') {
+    ctx.save();
+    for (let y = 0; y < TEXTURE_SIZE; y += 72) {
+      const offset = (Math.floor(y / 72) % 2) * 46;
+      ctx.fillStyle = 'rgba(63,53,40,0.22)';
+      ctx.fillRect(0, y, TEXTURE_SIZE, 3);
+      ctx.fillStyle = 'rgba(244,224,184,0.18)';
+      ctx.fillRect(0, y + 3, TEXTURE_SIZE, 2);
+      for (let x = offset; x < TEXTURE_SIZE; x += 92) {
+        ctx.fillStyle = 'rgba(66,55,41,0.20)';
+        ctx.fillRect(x, y, 3, 72);
+        ctx.fillStyle = 'rgba(239,220,185,0.12)';
+        ctx.fillRect(x + 3, y, 2, 72);
+      }
+    }
+    for (let i = 0; i < 1800; i++) {
+      const x = Math.random() * TEXTURE_SIZE, y = Math.random() * TEXTURE_SIZE;
+      ctx.fillStyle = Math.random() > .5 ? 'rgba(70,58,40,.10)' : 'rgba(255,235,195,.12)';
+      ctx.fillRect(x, y, 1 + Math.random() * 3, 1 + Math.random() * 2);
+    }
+    ctx.restore();
+  } else if (type === 'sand') {
+    ctx.save();
+    for (let i = 0; i < 90; i++) {
+      const y = Math.random() * TEXTURE_SIZE;
+      ctx.strokeStyle = Math.random() > .5 ? 'rgba(112,82,43,.10)' : 'rgba(255,232,185,.13)';
+      ctx.lineWidth = 1 + Math.random() * 2;
+      ctx.beginPath(); ctx.moveTo(0, y);
+      ctx.bezierCurveTo(150, y - 8, 330, y + 9, TEXTURE_SIZE, y + Math.sin(i) * 5);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   if (type === 'wood') {
     ctx.save();
     for (let y = 0; y < TEXTURE_SIZE; y += 128) {
