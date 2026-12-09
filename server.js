@@ -107,7 +107,23 @@ if (process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD) {
   }
 }
 
+
+const authAttempts = new Map();
+function authRateLimited(req) {
+  const key = req.ip || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  let state = authAttempts.get(key);
+  if (!state || now - state.startedAt > 15 * 60 * 1000) state = { startedAt:now, count:0 };
+  state.count++;
+  authAttempts.set(key, state);
+  if (authAttempts.size > 5000) {
+    for (const [k,v] of authAttempts) if (now - v.startedAt > 15*60*1000) authAttempts.delete(k);
+  }
+  return state.count > 12;
+}
+
 app.post('/api/auth/register', (req, res) => {
+  if (authRateLimited(req)) return res.status(429).json({ error:'Слишком много попыток. Попробуйте через 15 минут.' });
   const username = String(req.body?.username || '').trim();
   const password = String(req.body?.password || '');
   if (!/^[a-zA-Z0-9_]{3,16}$/.test(username))
@@ -123,6 +139,7 @@ app.post('/api/auth/register', (req, res) => {
   accountStore.users.push(user); saveAccounts(); authResponse(res, user);
 });
 app.post('/api/auth/login', (req, res) => {
+  if (authRateLimited(req)) return res.status(429).json({ error:'Слишком много попыток. Попробуйте через 15 минут.' });
   const username = String(req.body?.username || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
   const user = accountStore.users.find(u => u.username.toLowerCase() === username);
