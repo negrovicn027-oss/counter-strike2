@@ -40,12 +40,14 @@ function saveAccounts() {
   fs.renameSync(tmp, ACCOUNTS_FILE);
 }
 const findUser = id => accountStore.users.find(u => u.id === id);
-const WEAPON_IDS = new Set(['glock','usp','p250','ak47','m4a1']);
+const WEAPON_IDS = new Set(['glock','usp','p250','ak47','m4a1','awp','deagle']);
 const SKIN_CATALOG = [
   { id:'ak47_redline', weapon:'ak47', name:'AK-47 | Redline' }, { id:'ak47_gold', weapon:'ak47', name:'AK-47 | Gold Sand' },
   { id:'m4a1_blue', weapon:'m4a1', name:'M4A1-S | Blue Phosphor' }, { id:'m4a1_emerald', weapon:'m4a1', name:'M4A1-S | Emerald' },
   { id:'usp_purple', weapon:'usp', name:'USP-S | Purple DDPAT' }, { id:'glock_neon', weapon:'glock', name:'Glock-18 | Neon' },
-  { id:'p250_sand', weapon:'p250', name:'P250 | Sand Dune' }
+  { id:'p250_sand', weapon:'p250', name:'P250 | Sand Dune' },
+  { id:'awp_asiimov', weapon:'awp', name:'AWP | Asiimov' },
+  { id:'deagle_cobalt', weapon:'deagle', name:'Desert Eagle | Cobalt' }
 ];
 const safeUser = u => ({ id:u.id, username:u.username, role:u.role, createdAt:u.createdAt,
   kills:u.kills, deaths:u.deaths, wins:u.wins, banned:!!u.banned, lastSeen:u.lastSeen,
@@ -237,6 +239,8 @@ const WEAPONS = {
   p250:  { name: 'P250',     dmgBody: 35, dmgHead: 96,  price: 300,  ammo: 13, reserve: 52, rate: 150, team: 'both' },
   ak47:  { name: 'AK-47',    dmgBody: 34, dmgHead: 100, price: 2700, ammo: 30, reserve: 90, rate: 100, team: 'T'    },
   m4a1:  { name: 'M4A1-S',   dmgBody: 30, dmgHead: 92,  price: 2900, ammo: 30, reserve: 90, rate: 100, team: 'CT'   },
+  awp:   { name: 'AWP',      dmgBody: 85, dmgHead: 100, price: 4750, ammo: 10, reserve: 30, rate: 1200, team: 'both' },
+  deagle:{ name: 'Desert Eagle',dmgBody: 53, dmgHead: 100, price: 700, ammo: 7, reserve: 35, rate: 350, team: 'both' },
 };
 
 const BOMBSITES = [
