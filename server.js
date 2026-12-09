@@ -480,7 +480,13 @@ io.on('connection', (socket) => {
   });
 
   socket.on('shoot', () => {
-    if (round.phase !== 'live' || !players.has(socket.id)) return;
+    const p = players.get(socket.id);
+    if (!p || !p.alive || round.phase !== 'live') return;
+    const weapon = WEAPONS[p.weapon];
+    const now = Date.now();
+    if (!weapon || p.ammo <= 0 || now - (p.lastShotAt || 0) < weapon.rate) return;
+    p.ammo--;
+    p.lastShotAt = now;
     socket.broadcast.emit('playerShot', { id: socket.id });
   });
 
@@ -490,6 +496,9 @@ io.on('connection', (socket) => {
     if (!sh || !v || !sh.alive || !v.alive) return;
     if (sh.team === v.team) return;
     if (round.phase !== 'live') return;
+    // Damage is only accepted after a server-approved shot; clients cannot emit free hit events.
+    if (!sh.lastShotAt || Date.now() - sh.lastShotAt > 350) return;
+    if (Math.hypot(sh.x - v.x, sh.z - v.z) > 120) return;
 
     const w = WEAPONS[sh.weapon];
     if (!w) return;
