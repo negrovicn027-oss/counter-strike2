@@ -1358,7 +1358,7 @@ function tryReload() {
 let plantTimer = 0, defuseTimer = 0, interacting = false;
 
 function tryInteract(down) {
-  if (!player.alive) return;
+  if (!player.alive || currentRound?.phase !== 'live') return;
   if (down) {
     if (player.team === 'T' && player.hasBomb && !currentRound?.bomb) {
       const inSite = BOMBSITES.find(s => Math.hypot(player.x - s.x, player.z - s.z) < s.r);
