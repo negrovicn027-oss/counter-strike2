@@ -1338,6 +1338,8 @@ function tryShoot() {
   if (now - player.lastShot < w.rate) return;
   player.lastShot = now;
   player.ammo--;
+  // Send the shot first so the server validates it before accepting a hit event.
+  socket.emit('shoot');
 
   playShotSound();
   muzzleTimer = 0.05;
@@ -1366,7 +1368,6 @@ function tryShoot() {
     }
   }
 
-  socket.emit('shoot');
   updateHUD();
 
   if (weaponParts.basePos) {
