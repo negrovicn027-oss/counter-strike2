@@ -352,6 +352,8 @@ const WEAPONS = {
   p250:  { name: 'P250',     dmgBody: 35, dmgHead: 96,  price: 300,  ammo: 13, reserve: 52, rate: 150, team: 'both' },
   ak47:  { name: 'AK-47',    dmgBody: 34, dmgHead: 100, price: 2700, ammo: 30, reserve: 90, rate: 100, team: 'T'    },
   m4a1:  { name: 'M4A1-S',   dmgBody: 30, dmgHead: 92,  price: 2900, ammo: 30, reserve: 90, rate: 100, team: 'CT'   },
+  awp:   { name: 'AWP',      dmgBody: 85, dmgHead: 100, price: 4750, ammo: 10, reserve: 30, rate: 1200, team: 'both' },
+  deagle:{ name: 'Desert Eagle',dmgBody: 53, dmgHead: 100, price: 700, ammo: 7, reserve: 35, rate: 350, team: 'both' },
 };
 
 const COLLISION_BOXES = [];
@@ -810,8 +812,8 @@ function buildWeaponModel(kind) {
   const metal = new THREE.MeshStandardMaterial({ color: 0x626b70, roughness: 0.3, metalness: 0.9 });
   const polymer = new THREE.MeshStandardMaterial({ color: 0x292d2e, roughness: 0.82, metalness: 0.08 });
   const wood = new THREE.MeshStandardMaterial({ color: 0x79502c, roughness: 0.88, metalness: 0.02, map: makeTexture('wood').map });
-  const rifle = kind === 'ak47' || kind === 'm4a1';
-  const skinColors = { ak47_redline:0xa72e32, ak47_gold:0xc99a3b, m4a1_blue:0x2776a8, m4a1_emerald:0x24866b, usp_purple:0x7654a8, glock_neon:0xd45b9a, p250_sand:0xb18a57 };
+  const rifle = kind === 'ak47' || kind === 'm4a1' || kind === 'awp';
+  const skinColors = { ak47_redline:0xa72e32, ak47_gold:0xc99a3b, m4a1_blue:0x2776a8, m4a1_emerald:0x24866b, usp_purple:0x7654a8, glock_neon:0xd45b9a, p250_sand:0xb18a57, awp_asiimov:0xe98b36, deagle_cobalt:0x285e9a };
   const skinColor = skinColors[player.weaponSkin] || null;
   const addPart = (geometry, material, position, rotation = null) => {
     const finish = material.clone();
@@ -837,6 +839,11 @@ function buildWeaponModel(kind) {
     addPart(new THREE.BoxGeometry(0.07,0.025,0.34), dark, [0,0.075,-0.2]); // top rail
     addPart(new THREE.BoxGeometry(0.09,0.035,0.06), metal, [0,0.105,-0.42]); // front sight
     addPart(new THREE.BoxGeometry(0.08,0.035,0.055), metal, [0,0.105,0.02]); // rear sight
+    if (kind === 'awp') {
+      addPart(new THREE.CylinderGeometry(0.055,0.055,0.28,16), dark, [0,0.17,-0.28], [Math.PI/2,0,0]);
+      addPart(new THREE.CylinderGeometry(0.07,0.07,0.035,16), metal, [0,0.17,-0.42], [Math.PI/2,0,0]);
+      addPart(new THREE.BoxGeometry(0.09,0.045,0.18), polymer, [0,-0.09,0.18]);
+    }
     addPart(new THREE.BoxGeometry(0.025,0.035,0.07), metal, [0.048,0.035,-0.02]); // charging handle
     addPart(new THREE.TorusGeometry(0.045,0.009,6,12,Math.PI), metal, [0,-0.045,-0.03], [Math.PI/2,0,0]); // trigger guard
     addPart(new THREE.CylinderGeometry(0.022,0.022,0.045,10), dark, [0,0.015,-0.94], [Math.PI/2,0,0]); // muzzle brake
