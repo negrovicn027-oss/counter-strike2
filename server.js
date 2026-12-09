@@ -418,7 +418,7 @@ io.on('connection', (socket) => {
         tScore: round.tScore, ctScore: round.ctScore, endsAt: round.endsAt,
         bomb: round.bomb ? { state: round.bomb.state, x: round.bomb.x, z: round.bomb.z, site: round.bomb.site, plantedAt: round.bomb.plantedAt } : null,
       },
-      money: p.money, weapon: p.weapon, ammo: p.ammo, reserve: p.reserve, hasBomb: p.hasBomb,
+      money: p.money, weapon: p.weapon, weaponSkin:p.weaponSkin || null, ammo: p.ammo, reserve: p.reserve, hasBomb: p.hasBomb,
       skins: Array.isArray(account.skins) ? account.skins : [],
     });
 
