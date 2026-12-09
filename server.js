@@ -276,6 +276,7 @@ function respawnAll() {
     p.plantStart = 0;
     p.defuseStart = 0;
     p.weapon = defaultWeapon(p.team);
+    p.weaponSkin = (findUser(p.accountId)?.skins || []).find(s => s.weapon === p.weapon)?.id || null;
     p.ammo = WEAPONS[p.weapon].ammo;
     p.reserve = WEAPONS[p.weapon].reserve;
   }
