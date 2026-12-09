@@ -50,7 +50,7 @@ const SKIN_CATALOG = [
   { id:'deagle_cobalt', weapon:'deagle', name:'Desert Eagle | Cobalt' }
 ];
 const safeUser = u => ({ id:u.id, username:u.username, role:u.role, createdAt:u.createdAt,
-  kills:u.kills, deaths:u.deaths, wins:u.wins, banned:!!u.banned, lastSeen:u.lastSeen,
+  kills:u.kills, deaths:u.deaths, wins:u.wins, money:Number.isFinite(u.money)?u.money:800, banned:!!u.banned, lastSeen:u.lastSeen,
   skins:Array.isArray(u.skins)?u.skins:[], equippedSkins:u.equippedSkins && typeof u.equippedSkins === 'object' ? u.equippedSkins : {} });
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   return { salt, hash: crypto.scryptSync(password, salt, 64).toString('hex') };
@@ -113,7 +113,7 @@ if (process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD) {
   if (!admin) {
     const credentials = hashPassword(process.env.ADMIN_PASSWORD);
     admin = { id:crypto.randomUUID(), username, ...credentials, role:'admin',
-      tokenVersion:0, createdAt:Date.now(), kills:0, deaths:0, wins:0, banned:false };
+      tokenVersion:0, createdAt:Date.now(), kills:0, deaths:0, wins:0, money:800, banned:false };
     accountStore.users.push(admin); saveAccounts();
     console.log('Initial administrator account created:', username);
   } else if (admin.role !== 'admin') {
@@ -199,6 +199,11 @@ app.patch('/api/admin/users/:id', requireAuth, requireAdmin, (req, res) => {
   if (!target) return res.status(404).json({ error:'Игрок не найден' });
   if (target.id === req.user.id && (req.body?.banned === true || req.body?.role === 'user'))
     return res.status(400).json({ error:'Нельзя снять собственные права или заблокировать себя' });
+  if (Number.isInteger(req.body?.addMoney) && req.body.addMoney >= 1 && req.body.addMoney <= 16000) {
+    target.money = Math.min(16000, (Number.isFinite(target.money) ? target.money : 800) + req.body.addMoney);
+    const online = [...players.values()].find(p => p.accountId === target.id);
+    if (online) { online.money = target.money; io.to(online.id).emit('adminMoney', { money:online.money }); }
+  }
   if (typeof req.body?.banned === 'boolean') {
     target.banned = req.body.banned;
     target.tokenVersion = (target.tokenVersion || 0) + 1;
@@ -368,11 +373,13 @@ function endRound(winner, reason) {
     if (p.team === winner) {
       p.money = Math.min(16000, p.money + 3250);
       const account = findUser(p.accountId);
-      if (account) { account.wins = (account.wins || 0) + 1; saveAccounts(); }
+      if (account) { account.wins = (account.wins || 0) + 1; account.money = p.money; saveAccounts(); }
     }
     else p.money = Math.min(16000, p.money + 1400);
+    const account = findUser(p.accountId); if (account) account.money = p.money;
   }
 
+  saveAccounts();
   broadcastRound();
   broadcastScores();
   setTimeout(startRound, POST_ROUND_TIME);
@@ -433,7 +440,7 @@ io.on('connection', (socket) => {
       team, x: sp.x, y: 0, z: sp.z,
       yaw: team === 'CT' ? Math.PI : 0,
       hp: MAX_HP, alive: true,
-      kills: 0, deaths: 0, money: 800,
+      kills: 0, deaths: 0, money: Number.isFinite(account.money) ? account.money : 800,
       weapon, ammo: WEAPONS[weapon].ammo, reserve: WEAPONS[weapon].reserve,
       weaponSkin:account.equippedSkins?.[weapon] || null,
       hasBomb: false, plantStart: 0, defuseStart: 0,
@@ -517,6 +524,7 @@ io.on('connection', (socket) => {
       if (killerAccount) { killerAccount.kills++; saveAccounts(); }
       if (victimAccount) { victimAccount.deaths++; saveAccounts(); }
       sh.money = Math.min(16000, sh.money + 300);
+      if (killerAccount) { killerAccount.money = sh.money; saveAccounts(); }
 
       if (v.hasBomb) {
         v.hasBomb = false;
@@ -559,6 +567,7 @@ io.on('connection', (socket) => {
     if (p.money < w.price) { io.to(p.id).emit('buyDenied', { reason: 'Not enough money' }); return; }
 
     p.money -= w.price;
+    const account = findUser(p.accountId); if (account) { account.money = p.money; saveAccounts(); }
     p.weapon = data.weapon;
     p.weaponSkin = findUser(p.accountId)?.equippedSkins?.[data.weapon] || null;
     p.ammo = w.ammo;
