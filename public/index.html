@@ -29,14 +29,16 @@
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
 
   #crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-    width: 22px; height: 22px; }
+    width: 24px; height: 24px; }
   #crosshair::before, #crosshair::after {
-    content: ''; position: absolute; background: #3fff3f; box-shadow: 0 0 2px #000;
+    content: ''; position: absolute; background: #00ff00;
+    filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
+    border: 1px solid rgba(0,0,0,0.9);
   }
-  #crosshair::before { left: 50%; top: 0; width: 2px; height: 8px;
-    transform: translateX(-50%); box-shadow: 0 14px 0 #3fff3f; }
-  #crosshair::after { top: 50%; left: 0; height: 2px; width: 8px;
-    transform: translateY(-50%); box-shadow: 14px 0 0 #3fff3f; }
+  #crosshair::before { left: 50%; top: 1px; width: 2px; height: 7px;
+    transform: translateX(-50%); box-shadow: 0 14px 0 -1px #00ff00; }
+  #crosshair::after { top: 50%; left: 1px; height: 2px; width: 7px;
+    transform: translateY(-50%); box-shadow: 14px 0 0 -1px #00ff00; }
   #hitmark { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
     width: 24px; height: 24px; opacity: 0; transition: opacity 0.1s; }
   #hitmark::before, #hitmark::after {
@@ -49,7 +51,9 @@
 
   #topBar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
     display: flex; gap: 22px; align-items: center;
-    background: rgba(0,0,0,0.55); padding: 8px 20px; border-radius: 6px;
+    background: linear-gradient(180deg, rgba(28,31,34,0.82), rgba(7,9,11,0.68));
+    border: 1px solid rgba(220,190,130,0.24); box-shadow: 0 5px 22px rgba(0,0,0,0.28);
+    backdrop-filter: blur(8px); padding: 8px 20px; border-radius: 6px;
     font-size: 22px; font-weight: bold; }
   #scoreT { color: #e0a02a; } #scoreCT { color: #4a9fe0; }
   #timer { min-width: 110px; text-align: center; font-variant-numeric: tabular-nums; }
@@ -77,7 +81,9 @@
     background: rgba(0,0,0,0.55); animation: fade 0.3s ease; }
   .killrow .tk { color: #e0a02a; }
   .killrow .vk { color: #4a9fe0; }
-  .killrow .hs { color: #ffb400; }
+  .killrow .hs { color: #ff8a24; font-size: 11px; margin-left: 3px; }
+  .killrow .weapon-icon { display: inline-block; color: #d7d0c2; margin: 0 7px;
+    font-weight: 900; text-shadow: 0 1px 3px #000; }
   @keyframes fade { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: none; } }
 
   #plantBar { position: absolute; left: 50%; top: 62%; transform: translateX(-50%);
@@ -222,6 +228,9 @@
 
 <script type="module">
 import * as THREE from 'three';
+import { EffectComposer } from 'https://unpkg.com/three@0.160.0/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'https://unpkg.com/three@0.160.0/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'https://unpkg.com/three@0.160.0/examples/jsm/postprocessing/UnrealBloomPass.js';
 
 // ============================================================
 //  КОНСТАНТЫ
@@ -233,6 +242,9 @@ const JUMP_V = 9;
 const MOVE_SPEED = 6.5;
 const SEND_RATE = 1000 / 20;
 const ARENA_LIMIT = 39;
+const LOW_END = false;
+const ENABLE_BLOOM = true;
+const TEXTURE_SIZE = 512;
 
 const WEAPONS = {
   glock: { name: 'Glock-18', dmgBody: 30, dmgHead: 90,  price: 0,    ammo: 20, reserve: 60, rate: 150, team: 'T'    },
@@ -242,23 +254,11 @@ const WEAPONS = {
   m4a1:  { name: 'M4A1-S',   dmgBody: 30, dmgHead: 92,  price: 2900, ammo: 30, reserve: 90, rate: 100, team: 'CT'   },
 };
 
-const COLLISION_BOXES = [
-  { minX: -42, maxX:  42, minZ: -42, maxZ: -40, color: 0x9c8a5c },
-  { minX: -42, maxX:  42, minZ:  40, maxZ:  42, color: 0x9c8a5c },
-  { minX: -42, maxX: -40, minZ: -42, maxZ:  42, color: 0x9c8a5c },
-  { minX:  40, maxX:  42, minZ: -42, maxZ:  42, color: 0x9c8a5c },
-  { minX:  20, maxX:  24, minZ: -24, maxZ: -20, color: 0x6b4a1e },
-  { minX:  28, maxX:  32, minZ: -28, maxZ: -24, color: 0x6b4a1e },
-  { minX:  22, maxX:  26, minZ: -32, maxZ: -28, color: 0x6b4a1e },
-  { minX: -24, maxX: -20, minZ: -24, maxZ: -20, color: 0x6b4a1e },
-  { minX: -32, maxX: -28, minZ: -28, maxZ: -24, color: 0x6b4a1e },
-  { minX: -26, maxX: -22, minZ: -32, maxZ: -28, color: 0x6b4a1e },
-  { minX:  -4, maxX:   4, minZ:  -6, maxZ:  -2, color: 0x6b4a1e },
-  { minX:  -2, maxX:   2, minZ:   6, maxZ:  10, color: 0x6b4a1e },
-  { minX: -12, maxX:  -8, minZ:  14, maxZ:  18, color: 0x6b4a1e },
-  { minX:   8, maxX:  12, minZ:  14, maxZ:  18, color: 0x6b4a1e },
-  { minX: -14, maxX: -10, minZ:  -2, maxZ:   2, color: 0x6b4a1e },
-  { minX:  10, maxX:  14, minZ:  -2, maxZ:   2, color: 0x6b4a1e },
+const COLLISION_BOXES = [];
+
+const BOMBSITES = [
+  { id: 'A', x:  24, z: -24, r: 5 },
+  { id: 'B', x: -24, z: -24, r: 5 },
 ];
 
 const BOMBSITES = [
@@ -348,67 +348,342 @@ function playBeep() {
 }
 
 // ============================================================
-//  THREE.JS СЦЕНА
+//  ПРОЦЕДУРНЫЕ МАТЕРИАЛЫ И ТЕКСТУРЫ
+// ============================================================
+const textureCache = new Map();
+
+function makeTexture(type) {
+  if (textureCache.has(type)) return textureCache.get(type);
+  const canvasTexture = document.createElement('canvas');
+  canvasTexture.width = canvasTexture.height = TEXTURE_SIZE;
+  const ctx = canvasTexture.getContext('2d', { willReadFrequently: true });
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = roughCanvas.height = TEXTURE_SIZE;
+  const rctx = roughCanvas.getContext('2d', { willReadFrequently: true });
+  const image = ctx.createImageData(TEXTURE_SIZE, TEXTURE_SIZE);
+  const roughImage = rctx.createImageData(TEXTURE_SIZE, TEXTURE_SIZE);
+  const palettes = {
+    sand: [[200,168,112],[184,152,96],[212,184,132]],
+    stone: [[150,143,125],[174,164,143],[119,116,105]],
+    wood: [[112,73,39],[145,96,49],[83,55,33]],
+    metal: [[75,83,87],[116,119,115],[48,55,59]]
+  };
+  const palette = palettes[type] || palettes.stone;
+  for (let y = 0; y < TEXTURE_SIZE; y++) {
+    for (let x = 0; x < TEXTURE_SIZE; x++) {
+      const i = (y * TEXTURE_SIZE + x) * 4;
+      const n = (Math.random() - 0.5) * (type === 'sand' ? 34 : 24);
+      const p = palette[Math.floor(Math.random() * palette.length)];
+      let grain = n;
+      if (type === 'sand') {
+        const wave = Math.sin(x * 0.035 + Math.sin(y * 0.018) * 3) * 5;
+        const patch = Math.sin(x * 0.012) * Math.cos(y * 0.016) * 9;
+        grain += wave + patch;
+        if (Math.random() < 0.002) grain -= 35;
+      } else if (type === 'stone') {
+        const mortar = (y % 128 < 5) || ((x + (Math.floor(y / 128) % 2) * 64) % 128 < 4);
+        if (mortar) grain -= 52;
+        if (Math.random() < 0.003) grain -= 42;
+      } else if (type === 'wood') {
+        grain += Math.sin(y * 0.12 + Math.sin(x * 0.018) * 4) * 13;
+        if (y % 128 < 4) grain -= 48;
+        if (Math.random() < 0.0008) grain -= 60;
+      } else {
+        grain += Math.sin(y * 0.22) * 5;
+        if (x % 96 < 2 || y % 96 < 2) grain -= 35;
+      }
+      image.data[i] = Math.max(0, Math.min(255, p[0] + grain));
+      image.data[i + 1] = Math.max(0, Math.min(255, p[1] + grain));
+      image.data[i + 2] = Math.max(0, Math.min(255, p[2] + grain));
+      image.data[i + 3] = 255;
+      const rough = type === 'metal' ? 105 : type === 'wood' ? 190 : 220;
+      const rv = Math.max(20, Math.min(255, rough + n * 2 + (Math.random() - 0.5) * 28));
+      roughImage.data[i] = roughImage.data[i + 1] = roughImage.data[i + 2] = rv;
+      roughImage.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  rctx.putImageData(roughImage, 0, 0);
+
+  if (type === 'wood') {
+    ctx.save();
+    for (let y = 0; y < TEXTURE_SIZE; y += 128) {
+      ctx.strokeStyle = 'rgba(35,20,10,0.65)';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(2, y + 2, TEXTURE_SIZE - 4, 124);
+      for (let x = 34; x < TEXTURE_SIZE; x += 128) {
+        ctx.fillStyle = '#29221b';
+        ctx.beginPath(); ctx.arc(x, y + 12, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(210,175,120,0.7)';
+        ctx.beginPath(); ctx.arc(x - 1, y + 11, 1.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  if (type === 'metal') {
+    ctx.save();
+    for (let y = 20; y < TEXTURE_SIZE; y += 64) {
+      ctx.fillStyle = 'rgba(25,30,32,0.55)';
+      ctx.fillRect(0, y, TEXTURE_SIZE, 5);
+      ctx.fillStyle = 'rgba(190,190,180,0.5)';
+      ctx.fillRect(0, y + 5, TEXTURE_SIZE, 2);
+    }
+    ctx.restore();
+  }
+
+  const map = new THREE.CanvasTexture(canvasTexture);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = map.anisotropy;
+  const result = { map, roughnessMap };
+  textureCache.set(type, result);
+  return result;
+}
+
+function standardMaterial(type, options = {}) {
+  const tex = makeTexture(type);
+  return new THREE.MeshStandardMaterial({
+    map: tex.map,
+    roughnessMap: tex.roughnessMap,
+    bumpMap: tex.roughnessMap,
+    bumpScale: type === 'sand' ? 0.035 : 0.055,
+    roughness: type === 'metal' ? 0.42 : 0.9,
+    metalness: type === 'metal' ? 0.72 : 0.02,
+    ...options
+  });
+}
+
+// ============================================================
+//  THREE.JS СЦЕНА И ОСВЕЩЕНИЕ
 // ============================================================
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = !LOW_END;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x8fbcd4);
-scene.fog = new THREE.Fog(0xc2b483, 40, 120);
+scene.fog = new THREE.Fog(0xd4c090, 30, 180);
 
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 500);
 camera.position.set(0, EYE_HEIGHT, 0);
 scene.add(camera);
 
-scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-const sun = new THREE.DirectionalLight(0xffe6b0, 1.0);
-sun.position.set(30, 60, 20);
-scene.add(sun);
-const camLight = new THREE.PointLight(0xffffee, 0.4, 15);
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(240, 32, 20),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    vertexShader: 'varying vec3 vWorldPosition; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vWorldPosition=wp.xyz; gl_Position=projectionMatrix*viewMatrix*wp; }',
+    fragmentShader: 'varying vec3 vWorldPosition; void main(){ float h=normalize(vWorldPosition).y; vec3 horizon=vec3(0.82,0.73,0.55); vec3 zenith=vec3(0.30,0.61,0.82); float t=smoothstep(-0.08,0.72,h); vec3 c=mix(horizon,zenith,t); c=mix(c,vec3(0.91,0.78,0.58),smoothstep(0.15,-0.05,h)*0.18); gl_FragColor=vec4(c,1.0); }'
+  })
+);
+scene.add(sky);
+
+scene.add(new THREE.HemisphereLight(0xbfe0ff, 0xb89860, 0.7));
+scene.add(new THREE.AmbientLight(0x403020, 0.25));
+const sun = new THREE.DirectionalLight(0xffd9a0, 1.6);
+sun.position.set(-35, 65, -25);
+sun.castShadow = true;
+sun.shadow.mapSize.set(LOW_END ? 1024 : 2048, LOW_END ? 1024 : 2048);
+sun.shadow.camera.left = -55;
+sun.shadow.camera.right = 55;
+sun.shadow.camera.top = 55;
+sun.shadow.camera.bottom = -55;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 150;
+sun.shadow.bias = -0.00025;
+sun.shadow.normalBias = 0.025;
+sun.target.position.set(0, 0, 0);
+scene.add(sun, sun.target);
+
+const camLight = new THREE.PointLight(0xffffee, 0.18, 12);
 camera.add(camLight);
 
-const floorMat = new THREE.MeshLambertMaterial({ color: 0xc9b483 });
+const floorMat = standardMaterial('sand');
+floorMat.map.repeat.set(8, 8);
+floorMat.roughnessMap.repeat.set(8, 8);
+floorMat.bumpMap.repeat.set(8, 8);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(84, 84), floorMat);
 floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
 scene.add(floor);
 
-for (const site of BOMBSITES) {
-  const ringGeo = new THREE.RingGeometry(site.r - 0.4, site.r, 40);
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xff3a3a, side: THREE.DoubleSide, transparent: true, opacity: 0.55 });
-  const ring = new THREE.Mesh(ringGeo, ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(site.x, 0.02, site.z);
-  scene.add(ring);
+// Additional ground regions: CT paving and rough T-side soil.
+const ctGround = new THREE.Mesh(new THREE.PlaneGeometry(24, 15), new THREE.MeshStandardMaterial({ color: 0x9c9581, roughness: 0.95 }));
+ctGround.rotation.x = -Math.PI / 2;
+ctGround.position.set(0, 0.008, 32);
+ctGround.receiveShadow = true;
+scene.add(ctGround);
+const tGround = new THREE.Mesh(new THREE.PlaneGeometry(30, 15), new THREE.MeshStandardMaterial({ color: 0x92764d, roughness: 1 }));
+tGround.rotation.x = -Math.PI / 2;
+tGround.position.set(0, 0.01, -32);
+scene.add(tGround);
 
-  const lc = document.createElement('canvas');
-  lc.width = lc.height = 128;
-  const lctx = lc.getContext('2d');
-  lctx.fillStyle = '#ff3a3a';
-  lctx.font = 'bold 100px Arial';
-  lctx.textAlign = 'center';
-  lctx.textBaseline = 'middle';
-  lctx.fillText(site.id, 64, 68);
-  const tex = new THREE.CanvasTexture(lc);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-  sprite.position.set(site.x, 0.05, site.z);
-  sprite.scale.set(3, 3, 1);
-  scene.add(sprite);
+// ============================================================
+//  КАРТА SAND STONES: ЕДИНЫЕ ВИЗУАЛЬНЫЕ И ФИЗИЧЕСКИЕ ПРЕПЯТСТВИЯ
+// ============================================================
+const worldMeshes = [];
+const stoneMat = standardMaterial('stone');
+const woodMat = standardMaterial('wood');
+const metalMat = standardMaterial('metal');
+const wallMat = standardMaterial('stone', { color: 0xc3b89f, roughness: 0.96 });
+const boxLabelTextures = new Map();
+
+function addObstacle(x, z, w, d, h, material, options = {}) {
+  const minX = x - w / 2, maxX = x + w / 2;
+  const minZ = z - d / 2, maxZ = z + d / 2;
+  COLLISION_BOXES.push({ minX, maxX, minZ, maxZ, color: options.color || 0x9c8a5c });
+  const geometry = options.kind === 'barrel'
+    ? new THREE.CylinderGeometry(0.5, 0.5, h, 16)
+    : new THREE.BoxGeometry(w, h, d);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(x, h / 2, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  if (options.rotation) mesh.rotation.y = options.rotation;
+  scene.add(mesh);
+  worldMeshes.push(mesh);
+  return mesh;
 }
 
-const worldMeshes = [];
-for (const b of COLLISION_BOXES) {
-  const w = b.maxX - b.minX;
-  const d = b.maxZ - b.minZ;
-  const h = 4;
-  const geo = new THREE.BoxGeometry(w, h, d);
-  const mat = new THREE.MeshLambertMaterial({ color: b.color });
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set((b.minX + b.maxX) / 2, h / 2, (b.minZ + b.maxZ) / 2);
-  scene.add(m);
-  worldMeshes.push(m);
+function addDecorationBox(x, y, z, w, h, d, material, rotation = 0) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = rotation;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+}
+
+function makeSiteLabelTexture(letter) {
+  if (boxLabelTextures.has(letter)) return boxLabelTextures.get(letter);
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#d7c39b'; g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = '#4d4030'; g.lineWidth = 12; g.strokeRect(8, 8, 240, 240);
+  g.fillStyle = '#b12b20'; g.font = 'bold 190px Arial';
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(letter, 128, 138);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  boxLabelTextures.set(letter, tex);
+  return tex;
+}
+
+// Four perimeter walls and corner towers.
+addObstacle(0, -41, 82, 2, 5, wallMat);
+addObstacle(0, 41, 82, 2, 5, wallMat);
+addObstacle(-41, 0, 2, 82, 5, wallMat);
+addObstacle(41, 0, 2, 82, 5, wallMat);
+for (const x of [-38, 38]) for (const z of [-38, 38]) {
+  addObstacle(x, z, 5, 5, 7, wallMat);
+  for (let i = -1; i <= 1; i++) {
+    addDecorationBox(x + i * 1.45, 7.35, z - 1.8, 0.75, 0.7, 0.8, wallMat);
+    addDecorationBox(x + i * 1.45, 7.35, z + 1.8, 0.75, 0.7, 0.8, wallMat);
+  }
+}
+
+// Large scattered stone cover.
+const stoneLayout = [
+  [-17,-12,3,2,3],[-9,-23,2,3,2.4],[0,-17,3,2,3],[13,-14,3,3,3.5],
+  [17,-4,2,3,2.5],[7,7,3,2,3],[-8,8,2,3,2.7],[-18,4,3,2,3.2],
+  [-18,20,3,3,3],[18,20,3,2,3],[-5,26,2,3,2.6],[5,-29,2,2,2.4]
+];
+for (const [x,z,w,d,h] of stoneLayout) addObstacle(x,z,w,d,h,stoneMat);
+
+// Mid and site crates: each crate is an actual raycast and collision obstacle.
+const crateLayout = [
+  [-3,-2],[3,3],[-27,-18],[-29,-18],[-27,-20],
+  [22,-18],[24,-18],[26,-18],[12,17],[14,17],[-12,17],[-14,17]
+];
+for (const [x,z] of crateLayout) addObstacle(x,z,1.2,1.2,1.2,woodMat);
+
+// T spawn barrels.
+addObstacle(-5,-33,1,1,1.2,metalMat,{kind:'barrel'});
+addObstacle(-2,-34,1,1,1.2,metalMat,{kind:'barrel'});
+addObstacle(2,-34,1,1,1.2,metalMat,{kind:'barrel'});
+
+// Arch passage between mid and B: two pillars and a lintel above player height.
+addObstacle(-15,-12,1.2,1.2,4.2,wallMat);
+addObstacle(-9,-12,1.2,1.2,4.2,wallMat);
+addDecorationBox(-12,4.0,-12,7.2,0.8,1.4,wallMat);
+
+// A-site two stone blocks, B-site three wooden crates, plus labeled site markers.
+addObstacle(20,-24,2.2,2.2,2.2,stoneMat);
+addObstacle(28,-24,2.2,2.2,2.2,stoneMat);
+for (const [x,z] of [[-27,-24],[-24,-27],[-21,-24]]) addObstacle(x,z,1.2,1.2,1.2,woodMat);
+
+for (const site of BOMBSITES) {
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(site.r - 0.4, site.r, 48),
+    new THREE.MeshStandardMaterial({ color: 0xd52e24, roughness: 0.8, metalness: 0.05, side: THREE.DoubleSide, transparent: true, opacity: 0.68 })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(site.x, 0.025, site.z);
+  scene.add(ring);
+
+  const marker = addDecorationBox(site.x, 0.65, site.z, 1.4, 1.3, 0.28, woodMat);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9,0.9), new THREE.MeshStandardMaterial({ map: makeSiteLabelTexture(site.id), roughness: 0.8 }));
+  sign.position.set(site.x, 0.72, site.z + 0.151);
+  scene.add(sign);
+}
+
+// A-site low stepped approach. Steps are shallow and represented in the collision array.
+for (let i = 0; i < 3; i++) {
+  const h = 0.3 * (i + 1);
+  addObstacle(15 + i * 1.2, -30, 1.2, 2.4, h, stoneMat);
+}
+
+// Subtle ground slabs at CT spawn.
+for (let i = 0; i < 6; i++) {
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(3.8,0.08,1.8), new THREE.MeshStandardMaterial({ color: 0xaaa18d, roughness: 0.92 }));
+  slab.position.set(-9 + i * 3.6, 0.04, 32);
+  slab.receiveShadow = true;
+  scene.add(slab);
+}
+
+// ============================================================
+//  ОПЦИОНАЛЬНАЯ ПОСТОБРАБОТКА И АВТО-LOW-END
+// ============================================================
+let composer = null;
+let bloomEnabled = ENABLE_BLOOM && !LOW_END;
+if (bloomEnabled) {
+  try {
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.15, 0.4, 0.9));
+  } catch (error) {
+    console.warn('Bloom disabled:', error);
+    composer = null;
+    bloomEnabled = false;
+  }
+}
+
+let fpsFrames = 0;
+let fpsStart = performance.now();
+let lowEndTriggered = false;
+function updatePerformance(now) {
+  fpsFrames++;
+  if (now - fpsStart < 2000) return;
+  const fps = fpsFrames * 1000 / (now - fpsStart);
+  fpsFrames = 0;
+  fpsStart = now;
+  if (fps < 50 && !lowEndTriggered) {
+    lowEndTriggered = true;
+    bloomEnabled = false;
+    renderer.shadowMap.enabled = false;
+    sun.shadow.mapSize.set(512, 512);
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    console.info('Mini CS 2: LOW-END rendering enabled (' + fps.toFixed(1) + ' FPS)');
+  }
 }
 
 // ============================================================
@@ -431,66 +706,49 @@ const weaponParts = {};
 
 function buildWeaponModel(kind) {
   while (weaponGroup.children.length) {
-    const c = weaponGroup.children.pop();
-    c.geometry?.dispose?.();
-    c.material?.dispose?.();
+    const child = weaponGroup.children[0];
+    weaponGroup.remove(child);
+    child.geometry?.dispose?.();
   }
-  const matDark = new THREE.MeshLambertMaterial({ color: 0x1a1a1a });
-  const matMetal = new THREE.MeshLambertMaterial({ color: 0x3a3a3a });
-  const matWood = new THREE.MeshLambertMaterial({ color: 0x5a3a1a });
-
-  if (kind === 'ak47' || kind === 'm4a1') {
-    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 0.28), kind === 'ak47' ? matWood : matDark);
-    stock.position.set(0, -0.02, 0.08);
-    weaponGroup.add(stock);
-
-    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.32), matDark);
-    receiver.position.set(0, 0, -0.15);
-    weaponGroup.add(receiver);
-
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.42, 8), matMetal);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 0.015, -0.5);
-    weaponGroup.add(barrel);
-
-    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.16, 0.08), kind === 'ak47' ? matMetal : matDark);
-    mag.position.set(0, -0.11, -0.13);
-    mag.rotation.x = 0.25;
-    weaponGroup.add(mag);
-
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.06), matDark);
-    grip.position.set(0, -0.09, 0.02);
-    grip.rotation.x = -0.2;
-    weaponGroup.add(grip);
-
-    const front = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.03, 0.01), matMetal);
-    front.position.set(0, 0.05, -0.62);
-    weaponGroup.add(front);
-
-    weaponParts.muzzlePos = new THREE.Vector3(0, 0.02, -0.72);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x171a1c, roughness: 0.72, metalness: 0.28 });
+  const metal = new THREE.MeshStandardMaterial({ color: 0x626b70, roughness: 0.3, metalness: 0.9 });
+  const polymer = new THREE.MeshStandardMaterial({ color: 0x292d2e, roughness: 0.82, metalness: 0.08 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x79502c, roughness: 0.88, metalness: 0.02, map: makeTexture('wood').map });
+  const rifle = kind === 'ak47' || kind === 'm4a1';
+  const addPart = (geometry, material, position, rotation = null) => {
+    const part = new THREE.Mesh(geometry, material);
+    part.position.set(...position);
+    if (rotation) part.rotation.set(...rotation);
+    part.castShadow = true;
+    weaponGroup.add(part);
+    return part;
+  };
+  if (rifle) {
+    addPart(new THREE.BoxGeometry(0.075,0.09,0.29), kind === 'ak47' ? wood : polymer, [0,-0.015,0.12]);
+    addPart(new THREE.BoxGeometry(0.09,0.12,0.3), dark, [0,0,-0.14]);
+    addPart(new THREE.BoxGeometry(0.07,0.08,0.2), polymer, [0,0.005,-0.37]);
+    addPart(new THREE.CylinderGeometry(0.018,0.018,0.48,12), metal, [0,0.015,-0.68], [Math.PI/2,0,0]);
+    addPart(new THREE.BoxGeometry(0.055,0.18,0.09), kind === 'ak47' ? metal : dark, [0,-0.13,-0.14], [0.18,0,0]);
+    addPart(new THREE.BoxGeometry(0.055,0.15,0.07), polymer, [0,-0.105,0.02], [-0.2,0,0]);
+    addPart(new THREE.BoxGeometry(0.055,0.12,0.075), polymer, [0,-0.09,-0.26]);
+    addPart(new THREE.BoxGeometry(0.025,0.035,0.025), metal, [0,0.085,-0.56]);
+    addPart(new THREE.BoxGeometry(0.025,0.035,0.025), metal, [0,0.075,0.12]);
+    addPart(new THREE.BoxGeometry(0.02,0.025,0.12), metal, [0,0.065,-0.34]);
+    weaponParts.muzzlePos = new THREE.Vector3(0,0.02,-0.94);
   } else {
-    const slide = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.24), matMetal);
-    slide.position.set(0, 0.02, -0.1);
-    weaponGroup.add(slide);
-
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.09, 0.12), matDark);
-    body.position.set(0, -0.04, -0.02);
-    weaponGroup.add(body);
-
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.06), matDark);
-    grip.position.set(0, -0.14, 0.02);
-    grip.rotation.x = -0.15;
-    weaponGroup.add(grip);
-
-    weaponParts.muzzlePos = new THREE.Vector3(0, 0.02, -0.24);
+    addPart(new THREE.BoxGeometry(0.055,0.07,0.25), metal, [0,0.02,-0.11]);
+    addPart(new THREE.BoxGeometry(0.05,0.08,0.13), dark, [0,-0.035,0.015]);
+    addPart(new THREE.CylinderGeometry(0.012,0.012,0.28,10), metal, [0,0.02,-0.29], [Math.PI/2,0,0]);
+    addPart(new THREE.BoxGeometry(0.045,0.14,0.065), polymer, [0,-0.12,0.045], [-0.16,0,0]);
+    addPart(new THREE.BoxGeometry(0.018,0.025,0.03), metal, [0,0.07,-0.18]);
+    weaponParts.muzzlePos = new THREE.Vector3(0,0.02,-0.43);
   }
-
-  weaponGroup.position.set(0.22, -0.22, -0.45);
+  weaponGroup.position.set(0.22,-0.22,-0.45);
   weaponParts.basePos = weaponGroup.position.clone();
   weaponParts.recoil = 0;
+  weaponGroup.traverse(object => { if (object.isMesh) object.castShadow = true; });
 }
-
-const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: 0xffdd66, transparent: true, opacity: 0, side: THREE.DoubleSide });
+const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: 0xffdd66, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
 const muzzleFlash = new THREE.Mesh(new THREE.CircleGeometry(0.12, 8), muzzleFlashMat);
 muzzleFlash.position.copy(weaponParts.muzzlePos || new THREE.Vector3(0, 0, -0.5));
 camera.add(muzzleFlash);
@@ -505,59 +763,52 @@ const enemyGroups = new Map();
 
 function buildEnemyModel(team, name) {
   const g = new THREE.Group();
-  const color = team === 'T' ? 0xc23a2a : 0x2a5ac2;
-  const mat = new THREE.MeshLambertMaterial({ color });
-  const skin = new THREE.MeshLambertMaterial({ color: 0xd8b090 });
-
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, 0.42), mat);
-  body.position.y = 0.95;
-  g.add(body);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), skin);
-  head.position.y = 1.68;
-  g.add(head);
-
-  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.5, 0.24), mat);
-  legL.position.set(-0.18, 0.35, 0);
-  g.add(legL);
-  const legR = legL.clone(); legR.position.x = 0.18; g.add(legR);
-
-  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.7, 0.18), mat);
-  armL.position.set(-0.42, 1.05, 0);
-  g.add(armL);
-  const armR = armL.clone(); armR.position.x = 0.42; g.add(armR);
-
-  const headHit = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
-  headHit.position.y = 1.68;
-  g.add(headHit);
-  const bodyHit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.2, 0.55), new THREE.MeshBasicMaterial({ visible: false }));
-  bodyHit.position.y = 0.85;
-  g.add(bodyHit);
+  const isT = team === 'T';
+  const uniform = new THREE.MeshStandardMaterial({ color: isT ? 0x806044 : 0x344c62, roughness: 0.92 });
+  const vestMat = new THREE.MeshStandardMaterial({ color: isT ? 0x4b3828 : 0x26343e, roughness: 0.88 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: isT ? 0x554331 : 0x303a43, roughness: 0.95 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xc99c78, roughness: 0.9 });
+  const helmetMat = new THREE.MeshStandardMaterial({ color: isT ? 0x6a593f : 0x52636c, roughness: 0.72, metalness: 0.12 });
+  const weaponMat = new THREE.MeshStandardMaterial({ color: 0x202426, roughness: 0.42, metalness: 0.62 });
+  const add = (geometry, material, x, y, z) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x,y,z); mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh);
+    return mesh;
+  };
+  add(new THREE.BoxGeometry(0.68,1.05,0.4), uniform, 0,0.96,0);
+  add(new THREE.BoxGeometry(0.74,0.5,0.44), vestMat, 0,1.08,-0.015);
+  add(new THREE.BoxGeometry(0.24,0.5,0.26), pantsMat, -0.17,0.34,0);
+  add(new THREE.BoxGeometry(0.24,0.5,0.26), pantsMat, 0.17,0.34,0);
+  add(new THREE.BoxGeometry(0.16,0.67,0.18), uniform, -0.42,1.02,0);
+  add(new THREE.BoxGeometry(0.16,0.67,0.18), uniform, 0.42,1.02,0);
+  add(new THREE.SphereGeometry(0.18,16,12), skin, 0,1.68,0);
+  const helmet = add(new THREE.SphereGeometry(0.205,16,10,0,Math.PI*2,0,Math.PI/2), helmetMat, 0,1.78,0);
+  helmet.scale.set(1.05,0.85,1.08);
+  add(new THREE.BoxGeometry(0.2,0.035,0.23), helmetMat, 0,1.75,-0.02);
+  add(new THREE.BoxGeometry(0.07,0.1,0.34), weaponMat, 0.3,1.22,-0.24);
+  add(new THREE.BoxGeometry(0.045,0.045,0.32), weaponMat, 0.3,1.22,-0.55);
+  const headHit = new THREE.Mesh(new THREE.SphereGeometry(0.24,8,6), new THREE.MeshBasicMaterial({ visible:false }));
+  headHit.position.y = 1.68; g.add(headHit);
+  const bodyHit = new THREE.Mesh(new THREE.BoxGeometry(0.9,1.2,0.55), new THREE.MeshBasicMaterial({ visible:false }));
+  bodyHit.position.y = 0.85; g.add(bodyHit);
 
   const nc = document.createElement('canvas');
   nc.width = 256; nc.height = 64;
   const nctx = nc.getContext('2d');
-  nctx.fillStyle = 'rgba(0,0,0,0.55)';
-  nctx.fillRect(0, 0, 256, 64);
-  nctx.fillStyle = team === 'T' ? '#ffbb88' : '#88bbff';
-  nctx.font = 'bold 36px Arial';
-  nctx.textAlign = 'center';
-  nctx.textBaseline = 'middle';
-  nctx.fillText(name, 128, 34);
+  nctx.fillStyle = 'rgba(0,0,0,0.55)'; nctx.fillRect(0,0,256,64);
+  nctx.fillStyle = isT ? '#ffbb88' : '#88bbff';
+  nctx.font = 'bold 36px Arial'; nctx.textAlign = 'center'; nctx.textBaseline = 'middle';
+  nctx.fillText(name,128,34);
   const ntex = new THREE.CanvasTexture(nc);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: ntex, transparent: true }));
-  sprite.position.y = 2.2;
-  sprite.scale.set(1.6, 0.4, 1);
-  g.add(sprite);
-
-  return { group: g, headHit, bodyHit, name, team };
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map:ntex, transparent:true }));
+  sprite.position.y = 2.25; sprite.scale.set(1.6,0.4,1); g.add(sprite);
+  return { group:g, headHit, bodyHit, name, team };
 }
-
 let bombVisual = null;
 function showBomb(x, z) {
   if (bombVisual) scene.remove(bombVisual);
   bombVisual = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.18, 0.35), new THREE.MeshLambertMaterial({ color: 0x332211 }));
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.18, 0.35), new THREE.MeshStandardMaterial({ color: 0x332211, roughness: 0.65, metalness: 0.25 }));
   base.position.y = 0.09;
   bombVisual.add(base);
   const light = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2200 }));
@@ -770,10 +1021,12 @@ function addKillFeed(k) {
   row.className = 'killrow';
   const tClass = k.killerTeam === 'T' ? 'tk' : 'vk';
   const vClass = k.victimTeam === 'T' ? 'tk' : 'vk';
+  const weaponIcon = (k.weapon === 'ak47' || k.weapon === 'm4a1' || k.weapon === 'rifle') ? '▮' : '▯';
   row.innerHTML =
-    `<span class="${tClass}">${k.killerName}</span> ` +
-    `${k.headshot ? '<span class="hs">⌖</span>' : '☠'} ` +
-    `<span class="${vClass}">${k.victimName}</span>`;
+    `<span class="${tClass}">${k.killerName}</span>` +
+    `<span class="weapon-icon">${weaponIcon}</span>` +
+    `<span class="${vClass}">${k.victimName}</span>` +
+    `${k.headshot ? '<span class="hs">◉</span>' : ''}`;
   feed.appendChild(row);
   setTimeout(() => row.remove(), 5000);
   while (feed.children.length > 5) feed.firstChild.remove();
@@ -1120,7 +1373,9 @@ function animate() {
     }
   }
 
-  renderer.render(scene, camera);
+  updatePerformance(now);
+  if (composer && bloomEnabled) composer.render();
+  else renderer.render(scene, camera);
 }
 
 function updateTimers(now) {
@@ -1154,6 +1409,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (composer) composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 animate();
