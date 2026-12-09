@@ -3,6 +3,8 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import fs from 'fs';
+import crypto from 'crypto';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -22,6 +24,158 @@ const io = new Server(httpServer, {
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
+
+app.use(express.json({ limit: '16kb' }));
+
+// Persistent account store. On ephemeral hosts, mount a persistent volume and set DATA_DIR.
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
+fs.mkdirSync(DATA_DIR, { recursive: true });
+let accountStore = { users: [] };
+try { accountStore = JSON.parse(fs.readFileSync(ACCOUNTS_FILE, 'utf8')); } catch {}
+if (!Array.isArray(accountStore.users)) accountStore = { users: [] };
+function saveAccounts() {
+  const tmp = ACCOUNTS_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(accountStore, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, ACCOUNTS_FILE);
+}
+const findUser = id => accountStore.users.find(u => u.id === id);
+const safeUser = u => ({ id:u.id, username:u.username, role:u.role, createdAt:u.createdAt,
+  kills:u.kills, deaths:u.deaths, wins:u.wins, banned:!!u.banned, lastSeen:u.lastSeen });
+function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  return { salt, hash: crypto.scryptSync(password, salt, 64).toString('hex') };
+}
+function verifyPassword(password, user) {
+  const candidate = crypto.scryptSync(password, user.salt, 64);
+  return crypto.timingSafeEqual(candidate, Buffer.from(user.passwordHash, 'hex'));
+}
+if (process.env.NODE_ENV === 'production' && !process.env.AUTH_SECRET)
+  throw new Error('AUTH_SECRET must be set in production');
+if (process.env.NODE_ENV === 'production' && (!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD.length < 8))
+  throw new Error('Set ADMIN_USERNAME and an ADMIN_PASSWORD of at least 8 characters in production');
+const AUTH_SECRET = process.env.AUTH_SECRET || crypto.randomBytes(32).toString('hex');
+function issueToken(user) {
+  const payload = Buffer.from(JSON.stringify({ id:user.id, v:user.tokenVersion || 0,
+    exp:Date.now() + 1000*60*60*24*14 })).toString('base64url');
+  const sig = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('base64url');
+  return payload + '.' + sig;
+}
+function tokenUser(token) {
+  try {
+    const [payload, sig] = String(token || '').split('.');
+    if (!payload || !sig) return null;
+    const expected = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest();
+    const actual = Buffer.from(sig, 'base64url');
+    if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return null;
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    const user = findUser(data.id);
+    if (!user || user.banned || data.exp < Date.now() || data.v !== (user.tokenVersion || 0)) return null;
+    return user;
+  } catch { return null; }
+}
+function cookieToken(header = '') {
+  const item = header.split(';').map(v => v.trim()).find(v => v.startsWith('mini_cs2_session='));
+  return item ? decodeURIComponent(item.slice('mini_cs2_session='.length)) : '';
+}
+function setSessionCookie(res, token) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', 'mini_cs2_session=' + encodeURIComponent(token) +
+    '; HttpOnly; SameSite=Lax; Path=/; Max-Age=1209600' + secure);
+}
+function requireAuth(req, res, next) {
+  const user = tokenUser(cookieToken(req.headers.cookie || ''));
+  if (!user) return res.status(401).json({ error:'Требуется вход в аккаунт' });
+  req.user = user; next();
+}
+function requireAdmin(req, res, next) {
+  if (req.user?.role !== 'admin') return res.status(403).json({ error:'Недостаточно прав' });
+  next();
+}
+function authResponse(res, user) {
+  setSessionCookie(res, issueToken(user));
+  res.json({ user:safeUser(user) });
+}
+
+// Bootstrap the first administrator once. Never expose an admin-registration endpoint.
+if (process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD) {
+  const username = process.env.ADMIN_USERNAME.trim().toLowerCase();
+  let admin = accountStore.users.find(u => u.username.toLowerCase() === username);
+  if (!admin) {
+    const credentials = hashPassword(process.env.ADMIN_PASSWORD);
+    admin = { id:crypto.randomUUID(), username, ...credentials, role:'admin',
+      tokenVersion:0, createdAt:Date.now(), kills:0, deaths:0, wins:0, banned:false };
+    accountStore.users.push(admin); saveAccounts();
+    console.log('Initial administrator account created:', username);
+  } else if (admin.role !== 'admin') {
+    admin.role = 'admin'; saveAccounts();
+  }
+}
+
+
+const authAttempts = new Map();
+function authRateLimited(req) {
+  const key = req.ip || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  let state = authAttempts.get(key);
+  if (!state || now - state.startedAt > 15 * 60 * 1000) state = { startedAt:now, count:0 };
+  state.count++;
+  authAttempts.set(key, state);
+  if (authAttempts.size > 5000) {
+    for (const [k,v] of authAttempts) if (now - v.startedAt > 15*60*1000) authAttempts.delete(k);
+  }
+  return state.count > 12;
+}
+
+app.post('/api/auth/register', (req, res) => {
+  if (authRateLimited(req)) return res.status(429).json({ error:'Слишком много попыток. Попробуйте через 15 минут.' });
+  const username = String(req.body?.username || '').trim();
+  const password = String(req.body?.password || '');
+  if (!/^[a-zA-Z0-9_]{3,16}$/.test(username))
+    return res.status(400).json({ error:'Ник: 3–16 символов, латиница, цифры и _' });
+  if (password.length < 8 || password.length > 128)
+    return res.status(400).json({ error:'Пароль должен содержать от 8 до 128 символов' });
+  if (accountStore.users.some(u => u.username.toLowerCase() === username.toLowerCase()))
+    return res.status(409).json({ error:'Такой ник уже занят' });
+  if (accountStore.users.length >= 10000) return res.status(503).json({ error:'Регистрация временно закрыта' });
+  const credentials = hashPassword(password);
+  const user = { id:crypto.randomUUID(), username, ...credentials, role:'user',
+    tokenVersion:0, createdAt:Date.now(), kills:0, deaths:0, wins:0, banned:false };
+  accountStore.users.push(user); saveAccounts(); authResponse(res, user);
+});
+app.post('/api/auth/login', (req, res) => {
+  if (authRateLimited(req)) return res.status(429).json({ error:'Слишком много попыток. Попробуйте через 15 минут.' });
+  const username = String(req.body?.username || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  const user = accountStore.users.find(u => u.username.toLowerCase() === username);
+  if (!user || !verifyPassword(password, user)) return res.status(401).json({ error:'Неверный ник или пароль' });
+  if (user.banned) return res.status(403).json({ error:'Аккаунт заблокирован' });
+  user.lastSeen = Date.now(); saveAccounts(); authResponse(res, user);
+});
+app.post('/api/auth/logout', (req, res) => {
+  res.setHeader('Set-Cookie', 'mini_cs2_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
+  res.json({ ok:true });
+});
+app.get('/api/auth/me', requireAuth, (req, res) => res.json({ user:safeUser(req.user) }));
+app.get('/api/profile', requireAuth, (req, res) => res.json({ user:safeUser(req.user) }));
+app.get('/api/leaderboard', (req, res) => res.json(accountStore.users
+  .filter(u => !u.banned).sort((a,b) => b.kills-a.kills).slice(0,50).map(safeUser)));
+app.get('/api/admin/users', requireAuth, requireAdmin, (req, res) =>
+  res.json({ users:accountStore.users.map(safeUser) }));
+app.patch('/api/admin/users/:id', requireAuth, requireAdmin, (req, res) => {
+  const target = findUser(req.params.id);
+  if (!target) return res.status(404).json({ error:'Игрок не найден' });
+  if (target.id === req.user.id && (req.body?.banned === true || req.body?.role === 'user'))
+    return res.status(400).json({ error:'Нельзя снять собственные права или заблокировать себя' });
+  if (typeof req.body?.banned === 'boolean') {
+    target.banned = req.body.banned;
+    target.tokenVersion = (target.tokenVersion || 0) + 1;
+    if (target.banned) for (const [sid, sock] of io.of('/').sockets)
+      if (sock.data.account?.id === target.id) sock.disconnect(true);
+  }
+  if (req.body?.role === 'admin' || req.body?.role === 'user') target.role = req.body.role;
+  saveAccounts(); res.json({ user:safeUser(target) });
+});
+
 
 // ---------------- Константы ----------------
 const MAX_HP = 100;
@@ -163,7 +317,11 @@ function endRound(winner, reason) {
   else if (winner === 'CT') round.ctScore++;
 
   for (const p of players.values()) {
-    if (p.team === winner) p.money = Math.min(16000, p.money + 3250);
+    if (p.team === winner) {
+      p.money = Math.min(16000, p.money + 3250);
+      const account = findUser(p.accountId);
+      if (account) { account.wins = (account.wins || 0) + 1; saveAccounts(); }
+    }
     else p.money = Math.min(16000, p.money + 1400);
   }
 
@@ -202,17 +360,28 @@ function startTick() {
 }
 
 // ---------------- Socket.io ----------------
+
+io.use((socket, next) => {
+  const user = tokenUser(cookieToken(socket.handshake.headers.cookie || ''));
+  if (!user) return next(new Error('AUTH_REQUIRED'));
+  socket.data.account = user;
+  next();
+});
+
 io.on('connection', (socket) => {
 
   socket.on('join', (data = {}) => {
     if (players.has(socket.id)) return;
+    const account = socket.data.account;
+    if (!account || account.banned) return socket.disconnect(true);
     const team = pickTeam();
     const sp = spawnPos(team);
     const weapon = defaultWeapon(team);
 
     const p = {
       id: socket.id,
-      name: String(data.name || 'Player').slice(0, 16),
+      accountId: account.id,
+      name: account.username,
       team, x: sp.x, y: 0, z: sp.z,
       yaw: team === 'CT' ? Math.PI : 0,
       hp: MAX_HP, alive: true,
@@ -280,6 +449,10 @@ io.on('connection', (socket) => {
       v.alive = false;
       v.deaths++;
       sh.kills++;
+      const killerAccount = findUser(sh.accountId);
+      const victimAccount = findUser(v.accountId);
+      if (killerAccount) { killerAccount.kills++; saveAccounts(); }
+      if (victimAccount) { victimAccount.deaths++; saveAccounts(); }
       sh.money = Math.min(16000, sh.money + 300);
 
       if (v.hasBomb) {
@@ -380,6 +553,8 @@ io.on('connection', (socket) => {
     const p = players.get(socket.id);
     if (!p) return;
     players.delete(socket.id);
+    const account = findUser(p.accountId);
+    if (account) { account.lastSeen = Date.now(); saveAccounts(); }
     io.emit('playerLeft', { id: socket.id });
     broadcastScores();
 
