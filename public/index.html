@@ -339,6 +339,8 @@ const PLAYER_RADIUS = 0.4;
 const GRAVITY = -28;
 const JUMP_V = 9;
 const MOVE_SPEED = 6.5;
+const SPRINT_SPEED = 8.2;
+const CROUCH_SPEED = 3.2;
 const SEND_RATE = 1000 / 20;
 const ARENA_LIMIT = 39;
 const LOW_END = false;
@@ -791,7 +793,7 @@ const player = {
   yaw: 0, pitch: 0,
   vy: 0, onGround: true, alive: true,
   weapon: 'glock', ammo: 20, reserve: 60,
-  hasBomb: false, reloading: false,
+  hasBomb: false, reloading: false, weaponSkin: null, crouched: false,
   lastShot: 0, lastMoveSent: 0,
 };
 
@@ -810,8 +812,12 @@ function buildWeaponModel(kind) {
   const polymer = new THREE.MeshStandardMaterial({ color: 0x292d2e, roughness: 0.82, metalness: 0.08 });
   const wood = new THREE.MeshStandardMaterial({ color: 0x79502c, roughness: 0.88, metalness: 0.02, map: makeTexture('wood').map });
   const rifle = kind === 'ak47' || kind === 'm4a1';
+  const skinColors = { ak47_redline:0xa72e32, ak47_gold:0xc99a3b, m4a1_blue:0x2776a8, m4a1_emerald:0x24866b, usp_purple:0x7654a8, glock_neon:0xd45b9a, p250_sand:0xb18a57 };
+  const skinColor = skinColors[player.weaponSkin] || null;
   const addPart = (geometry, material, position, rotation = null) => {
-    const part = new THREE.Mesh(geometry, material);
+    const finish = material.clone();
+    if (skinColor && (material === polymer || material === wood || material === dark)) { finish.color.setHex(skinColor); finish.metalness = 0.38; finish.roughness = 0.4; }
+    const part = new THREE.Mesh(geometry, finish);
     part.position.set(...position);
     if (rotation) part.rotation.set(...rotation);
     part.castShadow = true;
@@ -973,7 +979,7 @@ document.getElementById('profileBtn').onclick = async () => {
   const box = document.getElementById('profileContent'); box.textContent = 'Загрузка профиля…';
   try {
     const { user } = await api('/api/profile');
-    box.innerHTML = '<div style="font-size:18px;margin-bottom:16px;color:#eee"></div><div class="profile-stats"><div class="stat-card"><b>'+user.kills+'</b><small>KILLS</small></div><div class="stat-card"><b>'+user.deaths+'</b><small>DEATHS</small></div><div class="stat-card"><b>'+user.wins+'</b><small>ROUND WINS</small></div></div><p style="margin-top:16px;color:#89959a;font-size:11px">Аккаунт создан: '+new Date(user.createdAt).toLocaleDateString()+'</p>';
+    box.innerHTML = '<div style="font-size:18px;margin-bottom:16px;color:#eee"></div><div class="profile-stats"><div class="stat-card"><b>'+user.kills+'</b><small>KILLS</small></div><div class="stat-card"><b>'+user.deaths+'</b><small>DEATHS</small></div><div class="stat-card"><b>'+user.wins+'</b><small>ROUND WINS</small></div></div><h3 style="color:#dba64c;margin:18px 0 8px">МОЙ ИНВЕНТАРЬ</h3><div>'+((user.skins||[]).map(s=>'<p style="margin:6px 0;color:#cbd2d3">'+s.name+'</p>').join('')||'<small style="color:#879197">Пока нет скинов.</small>')+'</div><p style="margin-top:16px;color:#89959a;font-size:11px">Аккаунт создан: '+new Date(user.createdAt).toLocaleDateString()+'</p>';
     box.querySelector('div').textContent = user.username + (user.role === 'admin' ? ' · ADMIN' : '');
   } catch(e) { box.textContent = e.message; }
 };
@@ -988,10 +994,12 @@ document.getElementById('leaderboardBtn').onclick = async () => {
 async function loadAdminUsers() {
   const box = document.getElementById('adminContent'); box.textContent = 'Загрузка пользователей…';
   try {
-    const { users } = await api('/api/admin/users');
-    box.innerHTML = users.map(u=>'<div class="user-row"><span>'+u.username+' <small>'+(u.banned?'· BANNED':'')+'</small></span><span>'+u.role.toUpperCase()+'</span><span>'+u.kills+' K / '+u.deaths+' D</span><button class="'+(u.banned?'':'danger')+'" data-ban="'+u.id+'" data-state="'+(!u.banned)+'">'+(u.banned?'РАЗБАН':'БАН')+'</button><button class="role-action" data-role="'+u.id+'" data-next="'+(u.role==='admin'?'user':'admin')+'">'+(u.role==='admin'?'СНЯТЬ ADMIN':'ADMIN')+'</button></div>').join('') || 'Нет аккаунтов';
+    const { users, skins = [] } = await api('/api/admin/users');
+    box.innerHTML = users.map(u=>'<div class="user-row"><span>'+u.username+' <small>'+(u.banned?'· BANNED':'')+'</small><small> · Скинов: '+(u.skins||[]).length+'</small></span><span>'+u.role.toUpperCase()+'</span><span>'+u.kills+' K / '+u.deaths+' D</span><button class="'+(u.banned?'':'danger')+'" data-ban="'+u.id+'" data-state="'+(!u.banned)+'">'+(u.banned?'РАЗБАН':'БАН')+'</button><button class="role-action" data-role="'+u.id+'" data-next="'+(u.role==='admin'?'user':'admin')+'">'+(u.role==='admin'?'СНЯТЬ ADMIN':'ADMIN')+'</button><select data-skin-select="'+u.id+'">'+skins.map(s=>'<option value="'+s.id+'">'+s.name+'</option>').join('')+'</select><button data-grant-skin="'+u.id+'">ВЫДАТЬ СКИН</button><div class="owned-skins">'+(u.skins||[]).map(s=>'<span>'+s.name+' <button data-revoke-skin="'+u.id+'" data-skin-id="'+s.id+'">×</button></span>').join('')+'</div></div>').join('') || 'Нет аккаунтов';
     box.querySelectorAll('[data-ban]').forEach(btn=>btn.onclick=async()=>{ try { await api('/api/admin/users/'+btn.dataset.ban,{method:'PATCH',body:JSON.stringify({banned:btn.dataset.state==='true'})}); loadAdminUsers(); } catch(e) { alert(e.message); }});
     box.querySelectorAll('[data-role]').forEach(btn=>btn.onclick=async()=>{ try { await api('/api/admin/users/'+btn.dataset.role,{method:'PATCH',body:JSON.stringify({role:btn.dataset.next})}); loadAdminUsers(); } catch(e) { alert(e.message); }});
+    box.querySelectorAll('[data-grant-skin]').forEach(btn=>btn.onclick=async()=>{ const sel=box.querySelector('[data-skin-select="'+btn.dataset.grantSkin+'"]'); try { await api('/api/admin/users/'+btn.dataset.grantSkin,{method:'PATCH',body:JSON.stringify({grantSkin:sel.value})}); loadAdminUsers(); } catch(e) { alert(e.message); }});
+    box.querySelectorAll('[data-revoke-skin]').forEach(btn=>btn.onclick=async()=>{ try { await api('/api/admin/users/'+btn.dataset.revokeSkin,{method:'PATCH',body:JSON.stringify({revokeSkin:btn.dataset.skinId})}); loadAdminUsers(); } catch(e) { alert(e.message); }});
   } catch(e) { box.textContent = e.message; }
 }
 document.getElementById('adminBtn').onclick = () => { showMenuView('adminPanel'); loadAdminUsers(); };
@@ -1031,6 +1039,7 @@ socket.on('init', (data) => {
   player.weapon = data.weapon;
   player.ammo = data.ammo; player.reserve = data.reserve;
   player.hasBomb = data.hasBomb;
+  player.weaponSkin = data.weaponSkin || null;
 
   document.getElementById('teamLabel').textContent = data.team;
   document.getElementById('teamLabel').style.color = data.team === 'T' ? '#e0a02a' : '#4a9fe0';
@@ -1067,7 +1076,7 @@ socket.on('roundState', (r) => applyRoundState(r));
 socket.on('roundReset', (r) => {
   player.x = r.x; player.y = r.y; player.z = r.z; player.yaw = r.yaw;
   player.hp = r.hp; player.money = r.money;
-  player.weapon = r.weapon; player.ammo = r.ammo; player.reserve = r.reserve;
+  player.weapon = r.weapon; player.weaponSkin = r.weaponSkin || null; player.ammo = r.ammo; player.reserve = r.reserve;
   player.hasBomb = r.hasBomb;
   player.alive = true;
   player.vy = 0;
@@ -1098,8 +1107,8 @@ socket.on('reloaded', ({ ammo, reserve }) => {
   updateHUD();
 });
 
-socket.on('bought', ({ money, weapon, ammo, reserve }) => {
-  player.money = money; player.weapon = weapon;
+socket.on('bought', ({ money, weapon, ammo, reserve, weaponSkin }) => {
+  player.money = money; player.weapon = weapon; player.weaponSkin = weaponSkin || null;
   player.ammo = ammo; player.reserve = reserve;
   syncWeaponModel();
   updateHUD();
@@ -1246,11 +1255,13 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyB') toggleBuyMenu();
   if (e.code === 'KeyR') tryReload();
   if (e.code === 'KeyE') tryInteract(true);
+  if (e.code === 'ControlLeft' || e.code === 'ControlRight') player.crouched = true;
 });
 document.addEventListener('keyup', (e) => {
   keys[e.code] = false;
   if (e.code === 'Tab') document.getElementById('scoreboard').classList.remove('show');
   if (e.code === 'KeyE') tryInteract(false);
+  if (e.code === 'ControlLeft' || e.code === 'ControlRight') player.crouched = false;
 });
 
 document.addEventListener('mousemove', (e) => {
@@ -1278,7 +1289,7 @@ document.addEventListener('mouseup', (e) => {
 const raycaster = new THREE.Raycaster();
 
 function tryShoot() {
-  if (!player.alive || player.reloading) return;
+  if (!player.alive || player.reloading || currentRound?.phase !== 'live') return;
   const w = WEAPONS[player.weapon];
   if (!w) return;
   if (player.ammo <= 0) { playReloadSound(); return; }
@@ -1452,7 +1463,8 @@ function animate() {
   if (player.id) {
     const isLocked = document.pointerLockElement === canvas;
     let mx = 0, mz = 0;
-    if (player.alive && isLocked) {
+    const canAct = player.alive && currentRound?.phase === 'live';
+    if (canAct && isLocked) {
       if (keys['KeyW']) mz -= 1;
       if (keys['KeyS']) mz += 1;
       if (keys['KeyA']) mx -= 1;
@@ -1464,7 +1476,8 @@ function animate() {
       const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
       const dx = mx * cos - mz * sin;
       const dz = mx * sin + mz * cos;
-      const pos = { x: player.x + dx * MOVE_SPEED * dt, z: player.z + dz * MOVE_SPEED * dt };
+      const speed = player.crouched ? CROUCH_SPEED : (keys['ShiftLeft'] || keys['ShiftRight'] ? SPRINT_SPEED : MOVE_SPEED);
+      const pos = { x: player.x + dx * speed * dt, z: player.z + dz * speed * dt };
       resolveCollision(pos);
       player.x = pos.x; player.z = pos.z;
       bobT += dt * 10;
@@ -1472,7 +1485,7 @@ function animate() {
       bobT += dt * 3;
     }
 
-    if (player.alive && isLocked && keys['Space'] && player.onGround) {
+    if (canAct && isLocked && keys['Space'] && player.onGround) {
       player.vy = JUMP_V;
       player.onGround = false;
     }
@@ -1480,7 +1493,7 @@ function animate() {
     player.y += player.vy * dt;
     if (player.y <= 0) { player.y = 0; player.vy = 0; player.onGround = true; }
 
-    camera.position.set(player.x, player.y + EYE_HEIGHT, player.z);
+    camera.position.set(player.x, player.y + (player.crouched ? 1.05 : EYE_HEIGHT), player.z);
     camera.rotation.order = 'YXZ';
     camera.rotation.y = player.yaw;
     camera.rotation.x = player.pitch;
