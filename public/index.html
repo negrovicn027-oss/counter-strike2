@@ -625,13 +625,17 @@ tGround.position.set(0, 0.01, -32);
 scene.add(tGround);
 
 // ============================================================
-//  КАРТА SAND STONES: ЕДИНЫЕ ВИЗУАЛЬНЫЕ И ФИЗИЧЕСКИЕ ПРЕПЯТСТВИЯ
-// ============================================================
+//  SANDSTONE: оригинальная browser-реализация по визуальным референсам
+//  пустынной карты Standoff 2 / её community-переносов в CS2.
+//  Геометрия и материалы созданы процедурно; игровые файлы/текстуры не копируются.
 const worldMeshes = [];
 const stoneMat = standardMaterial('stone');
 const woodMat = standardMaterial('wood');
 const metalMat = standardMaterial('metal');
-const wallMat = standardMaterial('stone', { color: 0xc3b89f, roughness: 0.96 });
+const wallMat = standardMaterial('stone', { color: 0xcbb994, roughness: 0.98, bumpScale: 0.075 });
+const plasterMat = standardMaterial('sand', { color: 0xd7c39d, roughness: 0.98, bumpScale: 0.045 });
+const darkStoneMat = standardMaterial('stone', { color: 0x82745e, roughness: 1 });
+const trimMat = standardMaterial('stone', { color: 0xe0cfaa, roughness: 0.95 });
 const boxLabelTextures = new Map();
 
 function addObstacle(x, z, w, d, h, material, options = {}) {
@@ -639,116 +643,136 @@ function addObstacle(x, z, w, d, h, material, options = {}) {
   const minZ = z - d / 2, maxZ = z + d / 2;
   COLLISION_BOXES.push({ minX, maxX, minZ, maxZ, color: options.color || 0x9c8a5c });
   const geometry = options.kind === 'barrel'
-    ? new THREE.CylinderGeometry(0.5, 0.5, h, 16)
+    ? new THREE.CylinderGeometry(0.5, 0.5, h, 20)
     : new THREE.BoxGeometry(w, h, d);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(x, h / 2, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  mesh.castShadow = true; mesh.receiveShadow = true;
   if (options.rotation) mesh.rotation.y = options.rotation;
-  scene.add(mesh);
-  worldMeshes.push(mesh);
+  scene.add(mesh); worldMeshes.push(mesh);
   return mesh;
 }
-
 function addDecorationBox(x, y, z, w, h, d, material, rotation = 0) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-  mesh.position.set(x, y, z);
-  mesh.rotation.y = rotation;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  scene.add(mesh);
-  worldMeshes.push(mesh);
-  return mesh;
+  mesh.position.set(x, y, z); mesh.rotation.y = rotation;
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  scene.add(mesh); worldMeshes.push(mesh); return mesh;
 }
-
+function addArchFacade(x, z, width, height, rotation = 0, material = trimMat) {
+  // Decorative half-ring arch; collision remains on its supporting wall/pillars.
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(width * 0.5, 0.12, 8, 24, Math.PI), material);
+  arch.position.set(x, height, z); arch.rotation.set(0, rotation, 0);
+  arch.castShadow = true; arch.receiveShadow = true; scene.add(arch); worldMeshes.push(arch);
+}
+function addWindow(x, y, z, rotation = 0) {
+  addDecorationBox(x,y,z,1.05,1.35,0.12,darkStoneMat,rotation);
+  addDecorationBox(x,y,z + (Math.cos(rotation)*0.09),0.78,1.08,0.08,metalMat,rotation);
+  addDecorationBox(x,y+0.69,z,1.28,0.16,0.34,trimMat,rotation);
+  addDecorationBox(x,y-0.69,z,1.28,0.16,0.34,trimMat,rotation);
+}
 function makeSiteLabelTexture(letter) {
   if (boxLabelTextures.has(letter)) return boxLabelTextures.get(letter);
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#d7c39b'; g.fillRect(0, 0, 256, 256);
-  g.strokeStyle = '#4d4030'; g.lineWidth = 12; g.strokeRect(8, 8, 240, 240);
-  g.fillStyle = '#b12b20'; g.font = 'bold 190px Arial';
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(letter, 128, 138);
+  g.fillStyle = '#d7c39b'; g.fillRect(0,0,256,256);
+  g.strokeStyle = '#4d4030'; g.lineWidth = 12; g.strokeRect(8,8,240,240);
+  g.fillStyle = '#a83225'; g.font = 'bold 190px Arial'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(letter,128,138);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  boxLabelTextures.set(letter, tex);
-  return tex;
+  boxLabelTextures.set(letter,tex); return tex;
 }
 
-// Four perimeter walls and corner towers.
-addObstacle(0, -41, 82, 2, 5, wallMat);
-addObstacle(0, 41, 82, 2, 5, wallMat);
-addObstacle(-41, 0, 2, 82, 5, wallMat);
-addObstacle(41, 0, 2, 82, 5, wallMat);
-for (const x of [-38, 38]) for (const z of [-38, 38]) {
-  addObstacle(x, z, 5, 5, 7, wallMat);
-  for (let i = -1; i <= 1; i++) {
-    addDecorationBox(x + i * 1.45, 7.35, z - 1.8, 0.75, 0.7, 0.8, wallMat);
-    addDecorationBox(x + i * 1.45, 7.35, z + 1.8, 0.75, 0.7, 0.8, wallMat);
+// Пустынный двор с узкими улицами, каменными фасадами и центральным проходом.
+addObstacle(0,-41,82,2,5,wallMat); addObstacle(0,41,82,2,5,wallMat);
+addObstacle(-41,0,2,82,5,wallMat); addObstacle(41,0,2,82,5,wallMat);
+
+// Пояс верхних стен и угловые башенки с зубцами.
+for (const x of [-38,38]) for (const z of [-38,38]) {
+  addObstacle(x,z,5,5,7,wallMat);
+  for(let i=-1;i<=1;i++) {
+    addDecorationBox(x+i*1.45,7.35,z-1.8,.75,.7,.8,trimMat);
+    addDecorationBox(x+i*1.45,7.35,z+1.8,.75,.7,.8,trimMat);
   }
 }
 
-// Large scattered stone cover.
+// Фасады ближневосточного квартала: корпуса образуют улицы и простреливаемые окна.
+const buildings = [
+  [-29,-5,13,9,7],[-28,13,12,10,6],[-15,29,12,8,6],
+  [29,4,12,10,7],[28,24,13,9,6],[9,31,11,7,5.5],
+  [-2,-30,10,8,5.5],[18,-31,12,8,6]
+];
+for(const [x,z,w,d,h] of buildings) {
+  addObstacle(x,z,w,d,h,plasterMat);
+  // Карниз, парапет и небольшие выступающие каменные блоки.
+  addDecorationBox(x,h+0.12,z,w+0.45,.24,d+0.45,trimMat);
+  addDecorationBox(x,h+0.48,z,w+0.7,.55,d+0.7,darkStoneMat);
+  addDecorationBox(x,h+0.8,z,w+.3,.16,d+.3,trimMat);
+  // Наружные оконные ниши по фасадным сторонам.
+  for(let k=-1;k<=1;k++) {
+    addWindow(x+k*w*.27,h*.58,z-d/2-.08,0);
+    addWindow(x+k*w*.27,h*.58,z+d/2+.08,Math.PI);
+  }
+}
+
+// Каменные уступы и укрытия в открытых зонах.
 const stoneLayout = [
-  [-17,-12,3,2,3],[-9,-23,2,3,2.4],[0,-17,3,2,3],[13,-14,3,3,3.5],
-  [17,-4,2,3,2.5],[7,7,3,2,3],[-8,8,2,3,2.7],[-18,4,3,2,3.2],
-  [-18,20,3,3,3],[18,20,3,2,3],[-5,26,2,3,2.6],[5,-29,2,2,2.4]
+ [-17,-12,3,2,3],[-9,-23,2,3,2.4],[0,-17,3,2,3],[13,-14,3,3,3.5],
+ [17,-4,2,3,2.5],[7,7,3,2,3],[-8,8,2,3,2.7],[-18,4,3,2,3.2],
+ [-18,20,3,3,3],[18,20,3,2,3],[-5,26,2,3,2.6],[5,-29,2,2,2.4]
 ];
-for (const [x,z,w,d,h] of stoneLayout) addObstacle(x,z,w,d,h,stoneMat);
+for(const [x,z,w,d,h] of stoneLayout) {
+  addObstacle(x,z,w,d,h,stoneMat);
+  addDecorationBox(x,h+.08,z,w+.16,.16,d+.16,trimMat);
+}
+const crateLayout=[[-3,-2],[3,3],[-27,-18],[-29,-18],[-27,-20],[22,-18],[24,-18],[26,-18],[12,17],[14,17],[-12,17],[-14,17]];
+for(const [x,z] of crateLayout) {
+  addObstacle(x,z,1.2,1.2,1.2,woodMat);
+  addDecorationBox(x,.62,z,1.24,.08,1.24,metalMat);
+}
+for(const [x,z] of [[-5,-33],[-2,-34],[2,-34]]) addObstacle(x,z,1,1,1.2,metalMat,{kind:'barrel'});
 
-// Mid and site crates: each crate is an actual raycast and collision obstacle.
-const crateLayout = [
-  [-3,-2],[3,3],[-27,-18],[-29,-18],[-27,-20],
-  [22,-18],[24,-18],[26,-18],[12,17],[14,17],[-12,17],[-14,17]
-];
-for (const [x,z] of crateLayout) addObstacle(x,z,1.2,1.2,1.2,woodMat);
+// Арочные проходы: колонны, перемычки и декоративные дуги.
+for(const [x,z,rot] of [[-15,-12,0],[-9,-12,0],[12,8,Math.PI/2],[12,14,Math.PI/2]]) {
+  addObstacle(x,z,1.2,1.2,4.2,wallMat);
+  addDecorationBox(x,4.0,z,1.4,0.8,1.4,trimMat,rot);
+}
+addArchFacade(-12,-12,6,3.65,0,trimMat);
+addArchFacade(12,11,6,3.65,Math.PI/2,trimMat);
 
-// T spawn barrels.
-addObstacle(-5,-33,1,1,1.2,metalMat,{kind:'barrel'});
-addObstacle(-2,-34,1,1,1.2,metalMat,{kind:'barrel'});
-addObstacle(2,-34,1,1,1.2,metalMat,{kind:'barrel'});
+// Небольшие балконы, навесы, лестничные марши и деревянные ставни.
+for(const [x,z,rot] of [[-29,3,0],[29,13,Math.PI]]) {
+  addDecorationBox(x,3.15,z,4.2,.22,2.1,darkStoneMat,rot);
+  addDecorationBox(x,3.65,z-0.9,4.2,.9,.12,metalMat,rot);
+  for(let i=-1;i<=1;i++) addDecorationBox(x+i*1.4,4.1,z-0.9,.12,.9,.16,trimMat,rot);
+}
+for(let i=0;i<6;i++) {
+  addObstacle(-4+i*.9,22-i*.7,1.3,.85,.25+i*.18,stoneMat);
+  addObstacle(5+i*.9,-26+i*.55,1.3,.85,.25+i*.18,stoneMat);
+}
 
-// Arch passage between mid and B: two pillars and a lintel above player height.
-addObstacle(-15,-12,1.2,1.2,4.2,wallMat);
-addObstacle(-9,-12,1.2,1.2,4.2,wallMat);
-addDecorationBox(-12,4.0,-12,7.2,0.8,1.4,wallMat);
-
-// A-site two stone blocks, B-site three wooden crates, plus labeled site markers.
+// Площадки A/B, маркеры и низкие укрытия.
 addObstacle(20,-24,2.2,2.2,2.2,stoneMat);
 addObstacle(28,-24,2.2,2.2,2.2,stoneMat);
-for (const [x,z] of [[-27,-24],[-24,-27],[-21,-24]]) addObstacle(x,z,1.2,1.2,1.2,woodMat);
-
-for (const site of BOMBSITES) {
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(site.r - 0.4, site.r, 48),
-    new THREE.MeshStandardMaterial({ color: 0xd52e24, roughness: 0.8, metalness: 0.05, side: THREE.DoubleSide, transparent: true, opacity: 0.68 })
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(site.x, 0.025, site.z);
-  scene.add(ring);
-
-  const marker = addObstacle(site.x, site.z, 1.4, 0.28, 1.3, woodMat);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9,0.9), new THREE.MeshStandardMaterial({ map: makeSiteLabelTexture(site.id), roughness: 0.8 }));
-  sign.position.set(site.x, 0.72, site.z + 0.151);
-  scene.add(sign);
+for(const [x,z] of [[-27,-24],[-24,-27],[-21,-24]]) addObstacle(x,z,1.2,1.2,1.2,woodMat);
+for(const site of BOMBSITES) {
+  const ring=new THREE.Mesh(new THREE.RingGeometry(site.r-.4,site.r,48),
+    new THREE.MeshStandardMaterial({color:0xd52e24,roughness:.8,side:THREE.DoubleSide,transparent:true,opacity:.62}));
+  ring.rotation.x=-Math.PI/2; ring.position.set(site.x,.025,site.z); scene.add(ring);
+  addObstacle(site.x,site.z,1.4,.28,1.3,woodMat);
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(.9,.9),
+    new THREE.MeshStandardMaterial({map:makeSiteLabelTexture(site.id),roughness:.8}));
+  sign.position.set(site.x,.72,site.z+.151); scene.add(sign);
 }
 
-// A-site low stepped approach. Steps are shallow and represented in the collision array.
-for (let i = 0; i < 3; i++) {
-  const h = 0.3 * (i + 1);
-  addObstacle(15 + i * 1.2, -30, 1.2, 2.4, h, stoneMat);
+// Слои мощения, песчаные дорожки и CT-площадка.
+for(let i=0;i<9;i++) {
+  const slab=new THREE.Mesh(new THREE.BoxGeometry(3.2,.07,1.55),i%2?stoneMat:trimMat);
+  slab.position.set(-13+i*3.25,.035,32); slab.receiveShadow=true; scene.add(slab);
 }
-
-// Subtle ground slabs at CT spawn.
-for (let i = 0; i < 6; i++) {
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(3.8,0.08,1.8), new THREE.MeshStandardMaterial({ color: 0xaaa18d, roughness: 0.92 }));
-  slab.position.set(-9 + i * 3.6, 0.04, 32);
-  slab.receiveShadow = true;
-  scene.add(slab);
+for(let i=0;i<14;i++) {
+  const pebble=new THREE.Mesh(new THREE.DodecahedronGeometry(.12+(i%3)*.06,0),darkStoneMat);
+  pebble.position.set(Math.sin(i*12.7)*34,.08,Math.cos(i*8.3)*34);
+  pebble.scale.y=.35; pebble.rotation.set(i,i*.7,0); scene.add(pebble);
 }
-
-// ============================================================
 //  ОПЦИОНАЛЬНАЯ ПОСТОБРАБОТКА И АВТО-LOW-END
 // ============================================================
 let composer = null;
