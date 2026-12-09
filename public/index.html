@@ -983,14 +983,35 @@ document.getElementById('logoutBtn').onclick = async () => {
   document.getElementById('accountBadge').classList.add('hidden');
   showMenuView('authPanel');
 };
+async function refreshProfile() {
+  const box = document.getElementById('profileContent');
+  box.textContent = 'Загрузка профиля…';
+  try {
+    const { user, catalog = [] } = await api('/api/profile');
+    const owned = Array.isArray(user.skins) ? user.skins : [];
+    const equipped = user.equippedSkins || {};
+    const inventory = owned.length ? owned.map(item => {
+      const active = equipped[item.weapon] === item.id;
+      return '<div class="rank-row"><span>'+item.name+'</span><span>'+(active ? 'ЭКИПИРОВАН' : '')+'</span><button class="secondary-action" data-equip-skin="'+item.id+'" '+(active ? 'disabled' : '')+'>'+(active ? 'ВЫБРАН' : 'ЭКИПИРОВАТЬ')+'</button></div>';
+    }).join('') : '<small style="color:#879197">Пока нет скинов. Попросите администратора выдать скин.</small>';
+    const activeRows = Object.entries(equipped).map(([weapon,id]) => '<div class="rank-row"><span>'+weapon.toUpperCase()+'</span><button class="secondary-action" data-unequip-skin="'+weapon+'">СНЯТЬ СКИН</button></div>').join('');
+    box.innerHTML = '<div style="font-size:18px;margin-bottom:16px;color:#eee"></div><div class="profile-stats"><div class="stat-card"><b>'+user.kills+'</b><small>KILLS</small></div><div class="stat-card"><b>'+user.deaths+'</b><small>DEATHS</small></div><div class="stat-card"><b>'+user.wins+'</b><small>ROUND WINS</small></div></div><h3 style="color:#dba64c;margin:18px 0 8px">МОЙ ИНВЕНТАРЬ</h3><div>'+inventory+'</div><h3 style="color:#dba64c;margin:18px 0 8px">АКТИВНЫЕ СКИНЫ</h3><div>'+ (activeRows || '<small style="color:#879197">Нет выбранных скинов.</small>') +'</div><p style="margin-top:16px;color:#89959a;font-size:11px">Аккаунт создан: '+new Date(user.createdAt).toLocaleDateString()+'</p>';
+    box.querySelector('div').textContent = user.username + (user.role === 'admin' ? ' · ADMIN' : '');
+    box.querySelectorAll('[data-equip-skin]').forEach(btn => btn.onclick = async () => {
+      btn.disabled = true;
+      try { await api('/api/inventory/equip', { method:'POST', body:JSON.stringify({skinId:btn.dataset.equipSkin}) }); await refreshProfile(); }
+      catch(e) { alert(e.message); btn.disabled = false; }
+    });
+    box.querySelectorAll('[data-unequip-skin]').forEach(btn => btn.onclick = async () => {
+      btn.disabled = true;
+      try { await api('/api/inventory/unequip', { method:'POST', body:JSON.stringify({weapon:btn.dataset.unequipSkin}) }); await refreshProfile(); }
+      catch(e) { alert(e.message); btn.disabled = false; }
+    });
+  } catch(e) { box.textContent = e.message; }
+}
 document.getElementById('profileBtn').onclick = async () => {
   showMenuView('profilePanel');
-  const box = document.getElementById('profileContent'); box.textContent = 'Загрузка профиля…';
-  try {
-    const { user } = await api('/api/profile');
-    box.innerHTML = '<div style="font-size:18px;margin-bottom:16px;color:#eee"></div><div class="profile-stats"><div class="stat-card"><b>'+user.kills+'</b><small>KILLS</small></div><div class="stat-card"><b>'+user.deaths+'</b><small>DEATHS</small></div><div class="stat-card"><b>'+user.wins+'</b><small>ROUND WINS</small></div></div><h3 style="color:#dba64c;margin:18px 0 8px">МОЙ ИНВЕНТАРЬ</h3><div>'+((user.skins||[]).map(s=>'<p style="margin:6px 0;color:#cbd2d3">'+s.name+'</p>').join('')||'<small style="color:#879197">Пока нет скинов.</small>')+'</div><p style="margin-top:16px;color:#89959a;font-size:11px">Аккаунт создан: '+new Date(user.createdAt).toLocaleDateString()+'</p>';
-    box.querySelector('div').textContent = user.username + (user.role === 'admin' ? ' · ADMIN' : '');
-  } catch(e) { box.textContent = e.message; }
+  await refreshProfile();
 };
 document.getElementById('leaderboardBtn').onclick = async () => {
   showMenuView('leaderboardPanel');
@@ -1114,6 +1135,10 @@ socket.on('reloaded', ({ ammo, reserve }) => {
   player.ammo = ammo; player.reserve = reserve;
   player.reloading = false;
   updateHUD();
+});
+
+socket.on('skinEquipped', ({ weapon, weaponSkin }) => {
+  if (player.weapon === weapon) { player.weaponSkin = weaponSkin || null; syncWeaponModel(); }
 });
 
 socket.on('bought', ({ money, weapon, ammo, reserve, weaponSkin }) => {
