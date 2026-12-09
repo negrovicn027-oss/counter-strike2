@@ -40,8 +40,14 @@ function saveAccounts() {
   fs.renameSync(tmp, ACCOUNTS_FILE);
 }
 const findUser = id => accountStore.users.find(u => u.id === id);
+const SKIN_CATALOG = [
+  { id:'ak47_redline', weapon:'ak47', name:'AK-47 | Redline' }, { id:'ak47_gold', weapon:'ak47', name:'AK-47 | Gold Sand' },
+  { id:'m4a1_blue', weapon:'m4a1', name:'M4A1-S | Blue Phosphor' }, { id:'m4a1_emerald', weapon:'m4a1', name:'M4A1-S | Emerald' },
+  { id:'usp_purple', weapon:'usp', name:'USP-S | Purple DDPAT' }, { id:'glock_neon', weapon:'glock', name:'Glock-18 | Neon' },
+  { id:'p250_sand', weapon:'p250', name:'P250 | Sand Dune' }
+];
 const safeUser = u => ({ id:u.id, username:u.username, role:u.role, createdAt:u.createdAt,
-  kills:u.kills, deaths:u.deaths, wins:u.wins, banned:!!u.banned, lastSeen:u.lastSeen });
+  kills:u.kills, deaths:u.deaths, wins:u.wins, banned:!!u.banned, lastSeen:u.lastSeen, skins:Array.isArray(u.skins)?u.skins:[] });
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   return { salt, hash: crypto.scryptSync(password, salt, 64).toString('hex') };
 }
@@ -160,7 +166,7 @@ app.get('/api/profile', requireAuth, (req, res) => res.json({ user:safeUser(req.
 app.get('/api/leaderboard', (req, res) => res.json(accountStore.users
   .filter(u => !u.banned).sort((a,b) => b.kills-a.kills).slice(0,50).map(safeUser)));
 app.get('/api/admin/users', requireAuth, requireAdmin, (req, res) =>
-  res.json({ users:accountStore.users.map(safeUser) }));
+  res.json({ users:accountStore.users.map(safeUser), skins:SKIN_CATALOG }));
 app.patch('/api/admin/users/:id', requireAuth, requireAdmin, (req, res) => {
   const target = findUser(req.params.id);
   if (!target) return res.status(404).json({ error:'Игрок не найден' });
@@ -173,6 +179,13 @@ app.patch('/api/admin/users/:id', requireAuth, requireAdmin, (req, res) => {
       if (sock.data.account?.id === target.id) sock.disconnect(true);
   }
   if (req.body?.role === 'admin' || req.body?.role === 'user') target.role = req.body.role;
+  if (typeof req.body?.grantSkin === 'string') {
+    const skin = SKIN_CATALOG.find(item => item.id === req.body.grantSkin);
+    if (!skin) return res.status(400).json({ error:'Неизвестный скин' });
+    target.skins = Array.isArray(target.skins) ? target.skins : [];
+    if (!target.skins.some(item => item.id === skin.id)) target.skins.push({ id:skin.id, weapon:skin.weapon, name:skin.name });
+  }
+  if (typeof req.body?.revokeSkin === 'string') target.skins = (target.skins || []).filter(item => item.id !== req.body.revokeSkin);
   saveAccounts(); res.json({ user:safeUser(target) });
 });
 
@@ -274,7 +287,7 @@ function respawnAll() {
     io.emit('playerMoved', { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.alive });
     io.to(p.id).emit('roundReset', {
       x: p.x, y: p.y, z: p.z, yaw: p.yaw,
-      hp: p.hp, money: p.money, weapon: p.weapon,
+      hp: p.hp, money: p.money, weapon: p.weapon, weaponSkin:p.weaponSkin || null,
       ammo: p.ammo, reserve: p.reserve, hasBomb: p.hasBomb,
     });
   }
@@ -387,6 +400,7 @@ io.on('connection', (socket) => {
       hp: MAX_HP, alive: true,
       kills: 0, deaths: 0, money: 800,
       weapon, ammo: WEAPONS[weapon].ammo, reserve: WEAPONS[weapon].reserve,
+      weaponSkin:(account.skins || []).find(s => s.weapon === weapon)?.id || null,
       hasBomb: false, plantStart: 0, defuseStart: 0,
     };
     players.set(socket.id, p);
@@ -404,6 +418,7 @@ io.on('connection', (socket) => {
         bomb: round.bomb ? { state: round.bomb.state, x: round.bomb.x, z: round.bomb.z, site: round.bomb.site, plantedAt: round.bomb.plantedAt } : null,
       },
       money: p.money, weapon: p.weapon, ammo: p.ammo, reserve: p.reserve, hasBomb: p.hasBomb,
+      skins: Array.isArray(account.skins) ? account.skins : [],
     });
 
     socket.broadcast.emit('playerJoined', {
@@ -420,6 +435,8 @@ io.on('connection', (socket) => {
   socket.on('move', (d = {}) => {
     const p = players.get(socket.id);
     if (!p || !p.alive) return;
+    if (round.phase === 'freeze') { p.yaw = Number(d.yaw) || 0; socket.broadcast.emit('playerMoved', { id:p.id,x:p.x,y:p.y,z:p.z,yaw:p.yaw }); return; }
+    if (round.phase !== 'live') return;
     p.x = clamp(Number(d.x) || 0, -ARENA_HALF, ARENA_HALF);
     p.y = clamp(Number(d.y) || 0, -5, 10);
     p.z = clamp(Number(d.z) || 0, -ARENA_HALF, ARENA_HALF);
@@ -428,7 +445,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('shoot', () => {
-    if (!players.has(socket.id)) return;
+    if (round.phase !== 'live' || !players.has(socket.id)) return;
     socket.broadcast.emit('playerShot', { id: socket.id });
   });
 
@@ -497,10 +514,11 @@ io.on('connection', (socket) => {
 
     p.money -= w.price;
     p.weapon = data.weapon;
+    p.weaponSkin = (findUser(p.accountId)?.skins || []).find(s => s.weapon === data.weapon)?.id || null;
     p.ammo = w.ammo;
     p.reserve = w.reserve;
 
-    io.to(p.id).emit('bought', { money: p.money, weapon: p.weapon, ammo: p.ammo, reserve: p.reserve });
+    io.to(p.id).emit('bought', { money: p.money, weapon: p.weapon, ammo: p.ammo, reserve: p.reserve, weaponSkin:p.weaponSkin });
     broadcastScores();
   });
 
