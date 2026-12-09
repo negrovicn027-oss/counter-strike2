@@ -56,8 +56,15 @@ function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   return { salt, hash: crypto.scryptSync(password, salt, 64).toString('hex') };
 }
 function verifyPassword(password, user) {
+  // hashPassword stores the digest as "hash"; accept "passwordHash" for
+  // compatibility with any older account records.
+  if (!user || typeof user.salt !== 'string') return false;
+  const storedHash = typeof user.hash === 'string' ? user.hash :
+    (typeof user.passwordHash === 'string' ? user.passwordHash : '');
+  if (!/^[0-9a-f]{128}$/i.test(storedHash)) return false;
   const candidate = crypto.scryptSync(password, user.salt, 64);
-  return crypto.timingSafeEqual(candidate, Buffer.from(user.passwordHash, 'hex'));
+  const expected = Buffer.from(storedHash, 'hex');
+  return expected.length === candidate.length && crypto.timingSafeEqual(candidate, expected);
 }
 if (process.env.NODE_ENV === 'production' && !process.env.AUTH_SECRET)
   throw new Error('AUTH_SECRET must be set in production');
