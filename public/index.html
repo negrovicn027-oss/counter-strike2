@@ -973,7 +973,7 @@ document.getElementById('profileBtn').onclick = async () => {
   const box = document.getElementById('profileContent'); box.textContent = 'Загрузка профиля…';
   try {
     const { user } = await api('/api/profile');
-    box.innerHTML = '<div style="font-size:18px;margin-bottom:16px;color:#eee"></div><div class="profile-stats"><div class="stat-card"><b>'+user.kills+'</b><small>KILLS</small></div><div class="stat-card"><b>'+user.deaths+'</b><small>DEATHS</small></div><div class="stat-card"><b>'+user.wins+'</b><small>WINS</small></div></div><p style="margin-top:16px;color:#89959a;font-size:11px">Аккаунт создан: '+new Date(user.createdAt).toLocaleDateString()+'</p>';
+    box.innerHTML = '<div style="font-size:18px;margin-bottom:16px;color:#eee"></div><div class="profile-stats"><div class="stat-card"><b>'+user.kills+'</b><small>KILLS</small></div><div class="stat-card"><b>'+user.deaths+'</b><small>DEATHS</small></div><div class="stat-card"><b>'+user.wins+'</b><small>ROUND WINS</small></div></div><p style="margin-top:16px;color:#89959a;font-size:11px">Аккаунт создан: '+new Date(user.createdAt).toLocaleDateString()+'</p>';
     box.querySelector('div').textContent = user.username + (user.role === 'admin' ? ' · ADMIN' : '');
   } catch(e) { box.textContent = e.message; }
 };
