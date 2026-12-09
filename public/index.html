@@ -1032,7 +1032,624 @@ async function loadAdminUsers() {
   const box = document.getElementById('adminContent'); box.textContent = 'Загрузка пользователей…';
   try {
     const { users, skins = [] } = await api('/api/admin/users');
-    box.innerHTML = users.map(u=>'<div class="user-row"><span>'+u.username+' <small>'+(u.banned?'· BANNED':'')+'</small><small> · Скинов: '+(u.skins||[]).length+'</small></span><span>'+u.role.toUpperCase()+'</span><span>'+u.kills+' K / '+u.deaths+' D</span><button class="'+(u.banned?'':'danger')+'" data-ban="'+u.id+'" data-state="'+(!u.banned)+'">'+(u.banned?'РАЗБАН':'БАН')+'</button><button class="role-action" data-role="'+u.id+'" data-next="'+(u.role==='admin'?'user':'admin')+'">'+(u.role==='admin'?'СНЯТЬ ADMIN':'ADMIN')+'</button><select data-skin-select="'+u.id+'">'+skins.map(s=>'<option value="'+s.id+'">'+s.name+'</option>').join('')+'</select><button data-grant-skin="'+u.id+'">ВЫДАТЬ СКИН</button><div class="owned-skins">'+(u.skins||[]).map(s=>'<span>'+s.name+' <button data-revoke-skin="'+u.id+'" data-skin-id="'+s.id+'">×</button></span>').join('')+'</div></div>').join('') || 'Нет аккаунтов';
+    box.innerHTML = users.map(u=>'<div class="user-row"><span>'+u.username+' <small>'+(u.banned?'· BANNED':'')+'</small><small> · Скинов: '+(u.skins||[]).length+'</small></span><span>'+u.role.toUpperCase()+'</span><span>'+u.kills+' K / '+u.deaths+' D ·  data-ban="'+u.id+'" data-state="'+(!u.banned)+'">'+(u.banned?'РАЗБАН':'БАН')+'</button><button class="role-action" data-role="'+u.id+'" data-next="'+(u.role==='admin'?'user':'admin')+'">'+(u.role==='admin'?'СНЯТЬ ADMIN':'ADMIN')+'</button><select data-skin-select="'+u.id+'">'+skins.map(s=>'<option value="'+s.id+'">'+s.name+'</option>').join('')+'</select><button data-grant-skin="'+u.id+'">ВЫДАТЬ СКИН</button><div class="owned-skins">'+(u.skins||[]).map(s=>'<span>'+s.name+' <button data-revoke-skin="'+u.id+'" data-skin-id="'+s.id+'">×</button></span>').join('')+'</div></div>').join('') || 'Нет аккаунтов';
+    box.querySelectorAll('[data-money]').forEach(btn=>btn.onclick=async()=>{ try { await api('/api/admin/users/'+btn.dataset.money,{method:'PATCH',body:JSON.stringify({addMoney:5000})}); loadAdminUsers(); } catch(e) { alert(e.message); }});
+    box.querySelectorAll('[data-ban]').forEach(btn=>btn.onclick=async()=>{ try { await api('/api/admin/users/'+btn.dataset.ban,{method:'PATCH',body:JSON.stringify({banned:btn.dataset.state==='true'})}); loadAdminUsers(); } catch(e) { alert(e.message); }});
+    box.querySelectorAll('[data-role]').forEach(btn=>btn.onclick=async()=>{ try { await api('/api/admin/users/'+btn.dataset.role,{method:'PATCH',body:JSON.stringify({role:btn.dataset.next})}); loadAdminUsers(); } catch(e) { alert(e.message); }});
+    box.querySelectorAll('[data-grant-skin]').forEach(btn=>btn.onclick=async()=>{ const sel=box.querySelector('[data-skin-select="'+btn.dataset.grantSkin+'"]'); try { await api('/api/admin/users/'+btn.dataset.grantSkin,{method:'PATCH',body:JSON.stringify({grantSkin:sel.value})}); loadAdminUsers(); } catch(e) { alert(e.message); }});
+    box.querySelectorAll('[data-revoke-skin]').forEach(btn=>btn.onclick=async()=>{ try { await api('/api/admin/users/'+btn.dataset.revokeSkin,{method:'PATCH',body:JSON.stringify({revokeSkin:btn.dataset.skinId})}); loadAdminUsers(); } catch(e) { alert(e.message); }});
+  } catch(e) { box.textContent = e.message; }
+}
+document.getElementById('adminBtn').onclick = () => { showMenuView('adminPanel'); loadAdminUsers(); };
+document.getElementById('refreshAdminBtn').onclick = loadAdminUsers;
+document.querySelectorAll('[data-back]').forEach(btn=>btn.onclick=()=>showMenuView('mainPanel'));
+async function restoreSession() {
+  try { const { user } = await api('/api/auth/me'); setAccount(user); }
+  catch { showMenuView('authPanel'); }
+}
+restoreSession();
+
+joinBtn.onclick = () => {
+  initAudio();
+  const begin = () => {
+    socket.emit('join', {});
+    menu.style.display = 'none';
+    hud.style.display = 'block';
+    canvas.requestPointerLock?.();
+  };
+  if (socket.connected) begin();
+  else { socket.once('connect', begin); socket.connect(); }
+};
+
+canvas.addEventListener('click', () => {
+  if (player.id && document.pointerLockElement !== canvas && player.alive) {
+    canvas.requestPointerLock?.();
+  }
+});
+
+socket.on('init', (data) => {
+  player.id = data.id;
+  player.team = data.team;
+  player.name = data.name;
+  player.x = data.x; player.y = data.y; player.z = data.z;
+  player.yaw = data.yaw;
+  player.money = data.money;
+  player.weapon = data.weapon;
+  player.ammo = data.ammo; player.reserve = data.reserve;
+  player.hasBomb = data.hasBomb;
+  player.weaponSkin = data.weaponSkin || null;
+
+  document.getElementById('teamLabel').textContent = data.team;
+  document.getElementById('teamLabel').style.color = data.team === 'T' ? '#e0a02a' : '#4a9fe0';
+
+  for (const o of data.players) addEnemy(o.id, o);
+  syncWeaponModel();
+  updateHUD();
+  applyRoundState(data.round);
+});
+
+socket.on('playerJoined', (d) => addEnemy(d.id, d));
+
+socket.on('playerLeft', (id) => {
+  const e = enemyGroups.get(id);
+  if (e) { scene.remove(e.group); enemyGroups.delete(id); }
+});
+
+socket.on('playerMoved', (d) => {
+  const e = enemyGroups.get(d.id);
+  if (!e) return;
+  e.group.position.set(d.x, d.y || 0, d.z);
+  e.group.rotation.y = d.yaw;
+  if (d.alive === false && e.group.visible) e.group.visible = false;
+});
+
+socket.on('playerShot', (d) => {
+  if (d.id !== player.id) playShotSound();
+});
+
+socket.on('scores', (list) => updateScoreboard(list));
+
+socket.on('roundState', (r) => applyRoundState(r));
+
+socket.on('roundReset', (r) => {
+  player.x = r.x; player.y = r.y; player.z = r.z; player.yaw = r.yaw;
+  player.hp = r.hp; player.money = r.money;
+  player.weapon = r.weapon; player.weaponSkin = r.weaponSkin || null; player.ammo = r.ammo; player.reserve = r.reserve;
+  player.hasBomb = r.hasBomb;
+  player.alive = true;
+  player.vy = 0;
+  player.reloading = false;
+  syncWeaponModel();
+  updateHUD();
+  hideOverlay('deathOverlay');
+  hideOverlay('roundEnd');
+});
+
+socket.on('youDied', ({ killer }) => {
+  player.alive = false;
+  document.getElementById('killedBy').textContent = `Killer: ${killer}`;
+  showOverlay('deathOverlay');
+});
+
+socket.on('damaged', ({ hp }) => {
+  player.hp = hp;
+  playHurtSound();
+  updateHUD();
+});
+
+socket.on('kill', (k) => addKillFeed(k));
+
+socket.on('reloaded', ({ ammo, reserve }) => {
+  player.ammo = ammo; player.reserve = reserve;
+  player.reloading = false;
+  updateHUD();
+});
+
+socket.on('adminMoney', ({ money }) => { player.money = money; updateHUD(); });
+
+socket.on('skinEquipped', ({ weapon, weaponSkin }) => {
+  if (player.weapon === weapon) { player.weaponSkin = weaponSkin || null; syncWeaponModel(); }
+});
+
+socket.on('bought', ({ money, weapon, ammo, reserve, weaponSkin }) => {
+  player.money = money; player.weapon = weapon; player.weaponSkin = weaponSkin || null;
+  player.ammo = ammo; player.reserve = reserve;
+  syncWeaponModel();
+  updateHUD();
+});
+
+socket.on('buyDenied', ({ reason }) => flashMessage(reason));
+
+socket.on('bombPlanted', ({ x, z, site }) => {
+  showBomb(x, z);
+  flashMessage(`Бомба установлена на сайте ${site}!`);
+  playBeep();
+});
+
+socket.on('bombDefused', ({ by }) => {
+  flashMessage(`Бомба обезврежена: ${by}`);
+  hideBomb();
+});
+
+socket.on('bombDropped', () => { hideBomb(); });
+socket.on('bombExploded', () => { hideBomb(); flashMessage('💥 Бомба взорвалась!'); });
+
+socket.on('gameOver', ({ tScore, ctScore, winner }) => {
+  document.getElementById('gameResult').textContent =
+    `Победила команда ${winner} (${tScore} : ${ctScore})`;
+  showOverlay('gameOver');
+});
+
+// ============================================================
+//  UI
+// ============================================================
+function addEnemy(id, o) {
+  if (enemyGroups.has(id)) return;
+  const m = buildEnemyModel(o.team, o.name);
+  m.group.position.set(o.x, o.y || 0, o.z);
+  m.group.rotation.y = o.yaw;
+  m.headHit.userData = { enemyId: id, part: 'head' };
+  m.bodyHit.userData = { enemyId: id, part: 'body' };
+  scene.add(m.group);
+  enemyGroups.set(id, m);
+}
+
+function syncWeaponModel() {
+  buildWeaponModel(player.weapon);
+  if (weaponParts.muzzlePos) muzzleFlash.position.copy(weaponParts.muzzlePos);
+  document.getElementById('weapon').textContent = WEAPONS[player.weapon]?.name || player.weapon;
+}
+
+function updateHUD() {
+  const hpEl = document.getElementById('hp');
+  hpEl.textContent = `${player.hp} HP`;
+  hpEl.classList.toggle('low', player.hp <= 30);
+  document.getElementById('money').textContent = `$${player.money}`;
+  const ammoEl = document.getElementById('ammo');
+  ammoEl.textContent = `${player.ammo} / ${player.reserve}`;
+  ammoEl.classList.toggle('low', player.ammo <= 3);
+  document.getElementById('weapon').textContent = WEAPONS[player.weapon]?.name || player.weapon;
+}
+
+let currentRound = null;
+function applyRoundState(r) {
+  if (!r) return;
+  currentRound = r;
+  document.getElementById('scoreT').textContent = r.tScore;
+  document.getElementById('scoreCT').textContent = r.ctScore;
+  const bombInfo = document.getElementById('bombInfo');
+  if (r.bomb && r.bomb.state === 'planted') {
+    bombInfo.style.display = 'block';
+  } else {
+    bombInfo.style.display = 'none';
+    if (!r.bomb) hideBomb();
+  }
+  if (r.phase === 'ended') {
+    const won =
+      (r.reason.includes('Terrorists') && player.team === 'CT') ||
+      (r.reason.includes('CTs') && player.team === 'T') ||
+      (r.reason.includes('Bomb exploded') && player.team === 'T') ||
+      (r.reason.includes('Bomb defused') && player.team === 'CT') ||
+      (r.reason.includes('Time ran out') && player.team === 'CT');
+    const el = document.getElementById('roundEnd');
+    el.classList.remove('win', 'lose');
+    el.classList.add(won ? 'win' : 'lose');
+    document.getElementById('roundResult').textContent = won ? 'ROUND WON' : 'ROUND LOST';
+    document.getElementById('roundReason').textContent = r.reason;
+    showOverlay('roundEnd');
+  } else {
+    hideOverlay('roundEnd');
+  }
+}
+
+function addKillFeed(k) {
+  const feed = document.getElementById('killfeed');
+  const row = document.createElement('div');
+  row.className = 'killrow';
+  const tClass = k.killerTeam === 'T' ? 'tk' : 'vk';
+  const vClass = k.victimTeam === 'T' ? 'tk' : 'vk';
+  const killWeapon = k.weapon || (k.killerId === player.id ? player.weapon : null);
+  const weaponIcon = (killWeapon === 'ak47' || killWeapon === 'm4a1' || killWeapon === 'rifle') ? '▮' : '▯';
+  row.innerHTML =
+    `<span class="${tClass}">${k.killerName}</span>` +
+    `<span class="weapon-icon">${weaponIcon}</span>` +
+    `<span class="${vClass}">${k.victimName}</span>` +
+    `${k.headshot ? '<span class="hs">◉</span>' : ''}`;
+  feed.appendChild(row);
+  setTimeout(() => row.remove(), 5000);
+  while (feed.children.length > 5) feed.firstChild.remove();
+}
+
+function updateScoreboard(list) {
+  const sbT = document.getElementById('sbT');
+  const sbCT = document.getElementById('sbCT');
+  sbT.innerHTML = ''; sbCT.innerHTML = '';
+  const sorted = [...list].sort((a, b) => b.kills - a.kills);
+  for (const p of sorted) {
+    const row = document.createElement('tr');
+    row.className = p.team === 'T' ? 'tteam' : 'ctteam';
+    if (!p.alive) row.classList.add('dead');
+    row.innerHTML =
+      `<td>${p.name}${p.id === player.id ? ' (you)' : ''}</td>` +
+      `<td>${p.kills}</td><td>${p.deaths}</td><td>$${p.money}</td>`;
+    (p.team === 'T' ? sbT : sbCT).appendChild(row);
+  }
+}
+
+function showOverlay(id) { document.getElementById(id).classList.add('show'); }
+function hideOverlay(id) { document.getElementById(id).classList.remove('show'); }
+
+function flashMessage(text) {
+  const feed = document.getElementById('killfeed');
+  const row = document.createElement('div');
+  row.className = 'killrow';
+  row.style.background = 'rgba(200,80,20,0.8)';
+  row.textContent = text;
+  feed.appendChild(row);
+  setTimeout(() => row.remove(), 3500);
+}
+
+// ============================================================
+//  INPUT
+// ============================================================
+const keys = {};
+document.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (e.code === 'Tab') { e.preventDefault(); document.getElementById('scoreboard').classList.add('show'); }
+  if (e.code === 'KeyB') toggleBuyMenu();
+  if (e.code === 'KeyR') tryReload();
+  if (e.code === 'KeyE') tryInteract(true);
+  if (e.code === 'ControlLeft' || e.code === 'ControlRight') player.crouched = true;
+});
+document.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  if (e.code === 'Tab') document.getElementById('scoreboard').classList.remove('show');
+  if (e.code === 'KeyE') tryInteract(false);
+  if (e.code === 'ControlLeft' || e.code === 'ControlRight') player.crouched = false;
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement !== canvas) return;
+  const sens = 0.0022;
+  player.yaw -= e.movementX * sens;
+  player.pitch -= e.movementY * sens;
+  player.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, player.pitch));
+});
+
+let mouseDown = false;
+document.addEventListener('mousedown', (e) => {
+  if (e.button === 0 && document.pointerLockElement === canvas) {
+    mouseDown = true;
+    tryShoot();
+  }
+});
+document.addEventListener('mouseup', (e) => {
+  if (e.button === 0) mouseDown = false;
+});
+
+// ============================================================
+//  СТРЕЛЬБА / ПЕРЕЗАРЯДКА / ВЗАИМОДЕЙСТВИЕ
+// ============================================================
+const raycaster = new THREE.Raycaster();
+
+function tryShoot() {
+  if (!player.alive || player.reloading || currentRound?.phase !== 'live') return;
+  const w = WEAPONS[player.weapon];
+  if (!w) return;
+  if (player.ammo <= 0) { playReloadSound(); return; }
+  const now = performance.now();
+  if (now - player.lastShot < w.rate) return;
+  player.lastShot = now;
+  player.ammo--;
+  // Send the shot first so the server validates it before accepting a hit event.
+  socket.emit('shoot');
+
+  playShotSound();
+  muzzleTimer = 0.05;
+  muzzleFlashMat.opacity = 1;
+  weaponParts.recoil = 1;
+
+  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+  raycaster.far = 200;
+
+  const targets = [...worldMeshes];
+  for (const e of enemyGroups.values()) {
+    if (e.group.visible) targets.push(e.headHit, e.bodyHit);
+  }
+
+  const hits = raycaster.intersectObjects(targets, false);
+  if (hits.length > 0) {
+    const h = hits[0];
+    if (h.object.userData?.enemyId) {
+      const isHead = h.object.userData.part === 'head';
+      socket.emit('hit', { targetId: h.object.userData.enemyId, headshot: isHead });
+      playHitSound(isHead);
+      const hm = document.getElementById('hitmark');
+      hm.classList.toggle('head', isHead);
+      hm.style.opacity = '1';
+      setTimeout(() => { hm.style.opacity = '0'; }, 120);
+    }
+  }
+
+  updateHUD();
+
+  if (weaponParts.basePos) {
+    weaponGroup.position.copy(weaponParts.basePos);
+    weaponGroup.position.z += 0.06;
+    weaponGroup.rotation.x = -0.08;
+  }
+}
+
+function tryReload() {
+  if (!player.alive || player.reloading) return;
+  const w = WEAPONS[player.weapon];
+  if (!w) return;
+  if (player.ammo === w.ammo) return;
+  if (player.reserve <= 0) return;
+  player.reloading = true;
+  playReloadSound();
+  setTimeout(() => socket.emit('reload'), 1200);
+}
+
+let plantTimer = 0, defuseTimer = 0, interacting = false;
+
+function tryInteract(down) {
+  if (!player.alive || currentRound?.phase !== 'live') return;
+  if (down) {
+    if (player.team === 'T' && player.hasBomb && !currentRound?.bomb) {
+      const inSite = BOMBSITES.find(s => Math.hypot(player.x - s.x, player.z - s.z) < s.r);
+      if (inSite) {
+        interacting = 'plant';
+        plantTimer = 0;
+        document.getElementById('plantLabel').textContent = `Установка бомбы (${inSite.id})`;
+        document.getElementById('plantLabel').style.display = 'block';
+        document.getElementById('plantBar').style.display = 'block';
+        socket.emit('plantStart');
+      }
+    }
+    if (player.team === 'CT' && currentRound?.bomb?.state === 'planted') {
+      const b = currentRound.bomb;
+      if (Math.hypot(player.x - b.x, player.z - b.z) < 2.5) {
+        interacting = 'defuse';
+        defuseTimer = 0;
+        document.getElementById('plantLabel').textContent = 'Обезвреживание бомбы';
+        document.getElementById('plantLabel').style.display = 'block';
+        document.getElementById('plantBar').style.display = 'block';
+        socket.emit('defuseStart');
+      }
+    }
+  } else if (interacting) {
+    document.getElementById('plantLabel').style.display = 'none';
+    document.getElementById('plantBar').style.display = 'none';
+    document.getElementById('plantFill').style.width = '0%';
+    interacting = false;
+    plantTimer = 0; defuseTimer = 0;
+  }
+}
+
+// ============================================================
+//  МАГАЗИН
+// ============================================================
+let buyOpen = false;
+function toggleBuyMenu() {
+  buyOpen = !buyOpen;
+  const el = document.getElementById('buyMenu');
+  if (buyOpen) { el.classList.add('show'); renderBuyGrid(); }
+  else el.classList.remove('show');
+}
+
+function renderBuyGrid() {
+  const grid = document.getElementById('buyGrid');
+  grid.innerHTML = '';
+  document.getElementById('buyMoney').textContent = `$${player.money}`;
+  for (const [id, w] of Object.entries(WEAPONS)) {
+    const btn = document.createElement('button');
+    const teamOk = w.team === 'both' || w.team === player.team;
+    const afford = player.money >= w.price;
+    const available = teamOk && afford;
+    if (!available) btn.classList.add('unavail');
+    btn.innerHTML = `${w.name} <span class="price">${w.price === 0 ? 'FREE' : '$' + w.price}</span>`;
+    btn.disabled = !available;
+    btn.onclick = () => {
+      if (!available) return;
+      socket.emit('buy', { weapon: id });
+      toggleBuyMenu();
+    };
+    grid.appendChild(btn);
+  }
+}
+
+// ============================================================
+//  ФИЗИКА
+// ============================================================
+function resolveCollision(pos) {
+  for (const b of COLLISION_BOXES) {
+    const cx = Math.max(b.minX, Math.min(pos.x, b.maxX));
+    const cz = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
+    const dx = pos.x - cx;
+    const dz = pos.z - cz;
+    const distSq = dx * dx + dz * dz;
+    if (distSq < PLAYER_RADIUS * PLAYER_RADIUS) {
+      const dist = Math.sqrt(distSq);
+      if (dist > 0.0001) {
+        const push = PLAYER_RADIUS - dist;
+        pos.x += (dx / dist) * push;
+        pos.z += (dz / dist) * push;
+      } else {
+        const pushLeft = pos.x - b.minX + PLAYER_RADIUS;
+        const pushRight = b.maxX - pos.x + PLAYER_RADIUS;
+        const pushDown = pos.z - b.minZ + PLAYER_RADIUS;
+        const pushUp = b.maxZ - pos.z + PLAYER_RADIUS;
+        const m = Math.min(pushLeft, pushRight, pushDown, pushUp);
+        if (m === pushLeft) pos.x = b.minX - PLAYER_RADIUS;
+        else if (m === pushRight) pos.x = b.maxX + PLAYER_RADIUS;
+        else if (m === pushDown) pos.z = b.minZ - PLAYER_RADIUS;
+        else pos.z = b.maxZ + PLAYER_RADIUS;
+      }
+    }
+  }
+  pos.x = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, pos.x));
+  pos.z = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, pos.z));
+}
+
+// ============================================================
+//  ГЛАВНЫЙ ЦИКЛ
+// ============================================================
+let lastT = performance.now();
+let lastBeepTime = 0;
+let bobT = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const now = performance.now();
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+
+  if (player.id) {
+    const isLocked = document.pointerLockElement === canvas;
+    let mx = 0, mz = 0;
+    const canAct = player.alive && currentRound?.phase === 'live';
+    if (canAct && isLocked) {
+      if (keys['KeyW']) mz -= 1;
+      if (keys['KeyS']) mz += 1;
+      if (keys['KeyA']) mx -= 1;
+      if (keys['KeyD']) mx += 1;
+    }
+    if (mx || mz) {
+      const len = Math.hypot(mx, mz);
+      mx /= len; mz /= len;
+      const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
+      const dx = mx * cos - mz * sin;
+      const dz = mx * sin + mz * cos;
+      const speed = player.crouched ? CROUCH_SPEED : (keys['ShiftLeft'] || keys['ShiftRight'] ? SPRINT_SPEED : MOVE_SPEED);
+      const pos = { x: player.x + dx * speed * dt, z: player.z + dz * speed * dt };
+      resolveCollision(pos);
+      player.x = pos.x; player.z = pos.z;
+      bobT += dt * 10;
+    } else {
+      bobT += dt * 3;
+    }
+
+    if (canAct && isLocked && keys['Space'] && player.onGround) {
+      player.vy = JUMP_V;
+      player.onGround = false;
+    }
+    player.vy += GRAVITY * dt;
+    player.y += player.vy * dt;
+    if (player.y <= 0) { player.y = 0; player.vy = 0; player.onGround = true; }
+
+    camera.position.set(player.x, player.y + (player.crouched ? 1.05 : EYE_HEIGHT), player.z);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+
+    const bobX = Math.sin(bobT) * 0.008;
+    const bobY = Math.abs(Math.cos(bobT)) * 0.01;
+    if (weaponParts.basePos) {
+      weaponGroup.position.x = weaponParts.basePos.x + bobX;
+      weaponGroup.position.y = weaponParts.basePos.y - bobY;
+      if (weaponParts.recoil > 0) {
+        weaponParts.recoil = Math.max(0, weaponParts.recoil - dt * 8);
+        weaponGroup.position.z = weaponParts.basePos.z - weaponParts.recoil * 0.08;
+        weaponGroup.rotation.x = -weaponParts.recoil * 0.15;
+      } else {
+        weaponGroup.position.z = weaponParts.basePos.z;
+        weaponGroup.rotation.x = 0;
+      }
+    }
+
+    if (muzzleTimer > 0) {
+      muzzleTimer -= dt;
+      muzzleFlashMat.opacity = Math.max(0, muzzleTimer / 0.05);
+    } else {
+      muzzleFlashMat.opacity = 0;
+    }
+
+    if (mouseDown && player.alive && isLocked) {
+      const w = WEAPONS[player.weapon];
+      if (w && (player.weapon === 'ak47' || player.weapon === 'm4a1')) tryShoot();
+    }
+
+    if (now - player.lastMoveSent >= SEND_RATE) {
+      player.lastMoveSent = now;
+      socket.emit('move', { x: player.x, y: player.y, z: player.z, yaw: player.yaw });
+    }
+
+    if (interacting) {
+      const dur = interacting === 'plant' ? 3.0 : 5.0;
+      if (interacting === 'plant') {
+        plantTimer += dt;
+        document.getElementById('plantFill').style.width = `${Math.min(100, (plantTimer / dur) * 100)}%`;
+        if (plantTimer >= dur) {
+          socket.emit('plantFinish');
+          interacting = false;
+          document.getElementById('plantLabel').style.display = 'none';
+          document.getElementById('plantBar').style.display = 'none';
+        }
+      } else {
+        defuseTimer += dt;
+        document.getElementById('plantFill').style.width = `${Math.min(100, (defuseTimer / dur) * 100)}%`;
+        if (defuseTimer >= dur) {
+          socket.emit('defuseFinish');
+          interacting = false;
+          document.getElementById('plantLabel').style.display = 'none';
+          document.getElementById('plantBar').style.display = 'none';
+        }
+      }
+    }
+
+    updateTimers(now);
+
+    if (bombVisual && bombVisual.userData.light) {
+      const lt = (now / 400) % 1;
+      bombVisual.userData.light.material.color.setRGB(lt < 0.5 ? 1 : 0.3, 0.1, 0.05);
+    }
+  }
+
+  updatePerformance(now);
+  if (composer && bloomEnabled) composer.render();
+  else renderer.render(scene, camera);
+}
+
+function updateTimers(now) {
+  if (!currentRound) return;
+  const timerEl = document.getElementById('timer');
+  if (currentRound.phase === 'freeze') {
+    const left = Math.max(0, currentRound.endsAt - Date.now());
+    timerEl.textContent = `Freeze ${(left / 1000).toFixed(1)}`;
+    timerEl.style.color = '#e0a02a';
+  } else if (currentRound.phase === 'live') {
+    if (currentRound.bomb && currentRound.bomb.state === 'planted') {
+      const elapsed = Date.now() - currentRound.bomb.plantedAt;
+      const left = Math.max(0, 40000 - elapsed);
+      timerEl.textContent = `💣 ${(left / 1000).toFixed(1)}`;
+      timerEl.style.color = '#ff3322';
+      if (now - lastBeepTime > 400) { lastBeepTime = now; playBeep(); }
+    } else {
+      const left = Math.max(0, currentRound.endsAt - Date.now());
+      const m = Math.floor(left / 60000);
+      const s = Math.floor((left % 60000) / 1000);
+      timerEl.textContent = `${m}:${s.toString().padStart(2, '0')}`;
+      timerEl.style.color = left < 20000 ? '#ff8844' : '#fff';
+    }
+  } else if (currentRound.phase === 'ended') {
+    timerEl.textContent = 'ROUND END';
+    timerEl.style.color = '#aaa';
+  }
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  if (composer) composer.setSize(window.innerWidth, window.innerHeight);
+});
+
+animate();
+</script>
+</body>
+</html>
++(u.money??800)+'</span><button data-money="'+u.id+'">+$5000</button><button class="'+(u.banned?'':'danger')+'" data-ban="'+u.id+'" data-state="'+(!u.banned)+'">'+(u.banned?'РАЗБАН':'БАН')+'</button><button class="role-action" data-role="'+u.id+'" data-next="'+(u.role==='admin'?'user':'admin')+'">'+(u.role==='admin'?'СНЯТЬ ADMIN':'ADMIN')+'</button><select data-skin-select="'+u.id+'">'+skins.map(s=>'<option value="'+s.id+'">'+s.name+'</option>').join('')+'</select><button data-grant-skin="'+u.id+'">ВЫДАТЬ СКИН</button><div class="owned-skins">'+(u.skins||[]).map(s=>'<span>'+s.name+' <button data-revoke-skin="'+u.id+'" data-skin-id="'+s.id+'">×</button></span>').join('')+'</div></div>').join('') || 'Нет аккаунтов';
     box.querySelectorAll('[data-ban]').forEach(btn=>btn.onclick=async()=>{ try { await api('/api/admin/users/'+btn.dataset.ban,{method:'PATCH',body:JSON.stringify({banned:btn.dataset.state==='true'})}); loadAdminUsers(); } catch(e) { alert(e.message); }});
     box.querySelectorAll('[data-role]').forEach(btn=>btn.onclick=async()=>{ try { await api('/api/admin/users/'+btn.dataset.role,{method:'PATCH',body:JSON.stringify({role:btn.dataset.next})}); loadAdminUsers(); } catch(e) { alert(e.message); }});
     box.querySelectorAll('[data-grant-skin]').forEach(btn=>btn.onclick=async()=>{ const sel=box.querySelector('[data-skin-select="'+btn.dataset.grantSkin+'"]'); try { await api('/api/admin/users/'+btn.dataset.grantSkin,{method:'PATCH',body:JSON.stringify({grantSkin:sel.value})}); loadAdminUsers(); } catch(e) { alert(e.message); }});
