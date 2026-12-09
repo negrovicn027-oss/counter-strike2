@@ -296,7 +296,11 @@ function endRound(winner, reason) {
   else if (winner === 'CT') round.ctScore++;
 
   for (const p of players.values()) {
-    if (p.team === winner) p.money = Math.min(16000, p.money + 3250);
+    if (p.team === winner) {
+      p.money = Math.min(16000, p.money + 3250);
+      const account = findUser(p.accountId);
+      if (account) { account.wins = (account.wins || 0) + 1; saveAccounts(); }
+    }
     else p.money = Math.min(16000, p.money + 1400);
   }
 
