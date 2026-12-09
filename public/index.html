@@ -26,6 +26,60 @@
   #menu .hint { margin-top: 26px; font-size: 13px; color: #8a7a55; text-align: center;
     line-height: 1.6; max-width: 520px; }
 
+
+  #menu { padding:0; align-items:stretch; justify-content:stretch; background:#101316; color:#f1f0eb; }
+  .menu-shell { display:grid; grid-template-columns:92px minmax(420px,1fr) minmax(250px,34%); width:100%; height:100%; min-height:560px; background:linear-gradient(115deg,#171b1e,#0d1012 65%); }
+  .menu-rail { border-right:1px solid #ffffff16; padding:28px 14px; display:flex; flex-direction:column; align-items:center; gap:18px; background:#0b0e10; }
+  .brand-mark { font-size:29px; font-weight:1000; letter-spacing:-3px; color:#f4f1e8; }.brand-mark span { color:#e7a93b; }
+  .rail-caption { writing-mode:vertical-rl; transform:rotate(180deg); color:#697178; font-size:9px; letter-spacing:3px; margin-top:12px; }
+  .account-badge { margin-top:auto; display:flex; flex-direction:column; align-items:center; gap:7px; color:#eee; font-size:9px; max-width:68px; overflow-wrap:anywhere; text-align:center; }
+  .account-badge small { color:#e6ad48; font-size:8px; letter-spacing:1px; }
+  .menu-main { padding:clamp(24px,5vw,68px); display:flex; flex-direction:column; overflow:auto; position:relative; }
+  .menu-topline { display:flex; justify-content:space-between; color:#8c969b; font-size:10px; letter-spacing:2px; border-bottom:1px solid #ffffff18; padding-bottom:16px; }
+  .build-tag { color:#d5a24c; }
+  .menu-view { max-width:720px; width:100%; margin:auto 0; padding:40px 0; }
+  .eyebrow { color:#dca344; font-size:11px; font-weight:800; letter-spacing:4px; margin-bottom:13px; }
+  .menu-view h1 { color:#f5f2e9; text-shadow:none; letter-spacing:1px; font-size:clamp(30px,4vw,48px); line-height:1.05; margin:0 0 14px; }
+  .menu-subtitle { color:#8f999d; font-size:14px; line-height:1.6; margin-bottom:30px; max-width:480px; }
+  .auth-fields { display:grid; gap:16px; max-width:420px; }
+  .auth-fields label { color:#8d989d; font-size:10px; letter-spacing:2px; font-weight:800; }
+  .auth-fields input { display:block; margin-top:8px; width:100%; text-align:left; border-radius:2px; border:1px solid #ffffff20; background:#080b0d; padding:14px 15px; color:#fff; font-size:15px; }
+  .auth-fields input:focus { outline:1px solid #d89d39; border-color:#d89d39; }
+  .auth-actions { display:flex; gap:12px; margin-top:20px; flex-wrap:wrap; }
+  .primary-action,.secondary-action,.menu-tile,.back-menu { border-radius:2px; cursor:pointer; font-weight:900; letter-spacing:1.5px; }
+  .primary-action { background:#e2a53c; color:#17130d; border:0; padding:16px 24px; min-width:190px; text-align:left; font-size:14px; }
+  .primary-action:hover { background:#f0bb58; filter:none; }
+  .primary-action span { float:right; font-size:20px; line-height:14px; }
+  .secondary-action { background:#22292d; color:#c7cdd0; border:1px solid #ffffff1c; padding:14px 18px; font-size:10px; }
+  .secondary-action:hover,.menu-tile:hover { background:#30393e; border-color:#d6a34a; }
+  .auth-note { color:#606c71; font-size:11px; margin-top:20px; max-width:420px; line-height:1.5; }
+  .auth-error { min-height:20px; color:#f07863; font-size:12px; margin-top:12px; }
+  .menu-actions { max-width:580px; }
+  .play-action { width:100%; min-height:88px; display:grid; grid-template-columns:50px 1fr; align-items:center; font-size:21px; }
+  .play-action .play-icon { grid-row:span 2; float:none; font-size:28px; }
+  .play-action small { grid-column:2; font-size:9px; letter-spacing:2px; opacity:.65; margin-top:-20px; }
+  .menu-action-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .menu-tile { min-height:92px; background:#1b2226; color:#f0f0eb; border:1px solid #ffffff14; padding:14px; display:flex; flex-direction:column; align-items:flex-start; text-align:left; gap:5px; }
+  .menu-tile b { color:#dba54b; font-size:11px; }.menu-tile span { font-size:12px; }.menu-tile small { color:#879196; font-size:10px; font-weight:400; letter-spacing:0; }
+  .logout-tile { opacity:.75; }
+  .menu-footer { color:#68747a; font-size:9px; letter-spacing:1px; margin-top:36px; display:flex; align-items:center; gap:8px; }
+  .menu-footer #menuUsername { color:#d8a34b; }
+  .online-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:#8ebc68; box-shadow:0 0 9px #8ebc68; }
+  .menu-art { position:relative; overflow:hidden; background:linear-gradient(160deg,rgba(13,17,18,.1),rgba(8,10,11,.85)),url('https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1100&q=85') center/cover; border-left:1px solid #ffffff12; display:flex; flex-direction:column; justify-content:space-between; padding:36px 28px; }
+  .menu-art:after { content:''; position:absolute; inset:0; background:linear-gradient(130deg,transparent 30%,rgba(0,0,0,.62)); pointer-events:none; }
+  .art-kicker,.art-title,.art-bottom { position:relative; z-index:1; }.art-kicker { color:#d9aa5d; font-size:9px; letter-spacing:2px; line-height:1.5; }
+  .art-title { margin:auto 0; font-size:clamp(32px,4vw,62px); font-weight:1000; line-height:.9; letter-spacing:-2px; text-shadow:0 8px 25px #000; }.art-title span { color:#e5ad4f; }
+  .art-bottom { color:#c4c6c1; font-size:9px; letter-spacing:2px; }
+  .back-menu { background:transparent; color:#dba64c; border:0; padding:0; margin-bottom:28px; font-size:10px; }
+  .data-panel { background:#151b1e; border:1px solid #ffffff18; padding:18px; max-height:48vh; overflow:auto; color:#c8d0d2; }
+  .profile-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }.stat-card { background:#0d1113; padding:16px; }.stat-card b { display:block; color:#e6ad4a; font-size:25px; }.stat-card small { color:#7f8a8f; font-size:9px; letter-spacing:1px; }
+  .admin-toolbar { display:flex; justify-content:space-between; align-items:center; color:#d6a34a; font-size:10px; letter-spacing:1px; margin-bottom:12px; }
+  .user-row { display:grid; grid-template-columns:minmax(90px,1fr) 70px 80px 110px; gap:8px; align-items:center; padding:10px 0; border-bottom:1px solid #ffffff12; font-size:12px; }
+  .user-row small { color:#7e898e; }.user-row button { padding:7px 8px; background:#293238; color:#eee; border:1px solid #ffffff20; cursor:pointer; font-size:9px; }
+  .user-row button.danger { color:#ff927f; }.rank-row { display:grid; grid-template-columns:35px 1fr 65px 65px; padding:10px 0; border-bottom:1px solid #ffffff12; font-size:12px; }.rank-row b { color:#e6ad4a; }
+  @media(max-width:900px) { .menu-shell { grid-template-columns:64px 1fr; }.menu-art { display:none; }.menu-rail { padding:20px 8px; } .menu-main { padding:24px; } }
+  @media(max-width:520px) { .menu-shell { grid-template-columns:1fr; }.menu-rail { display:none; }.menu-main { padding:18px; }.menu-view { padding:28px 0; }.menu-action-grid { grid-template-columns:1fr 1fr; }.user-row { grid-template-columns:1fr 55px 70px; }.user-row .role-action { display:none; } }
+
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
 
   #crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
@@ -144,14 +198,55 @@
 <canvas id="c"></canvas>
 
 <div id="menu">
-  <h1>MINI CS 2</h1>
-  <input id="nameInput" placeholder="Nickname" maxlength="16" value="Player" />
-  <button id="joinBtn">PLAY</button>
-  <p class="hint">
-    <b>Управление:</b> WASD — движение · Space — прыжок · Мышь — обзор<br>
-    ЛКМ — стрелять · R — перезарядка · B — магазин · E — закладка/дефьюз · Tab — счёт<br><br>
-    Учебный прототип. Автораспределение по командам (CT/T). Победа — 8 раундов.
-  </p>
+  <div class="menu-shell">
+    <aside class="menu-rail">
+      <div class="brand-mark">CS<span>2</span></div>
+      <div class="rail-caption">MINI COUNTER-STRIKE</div>
+      <div id="accountBadge" class="account-badge hidden"><span class="online-dot"></span><span id="accountBadgeName">PLAYER</span><small id="accountBadgeRole">PLAYER</small></div>
+    </aside>
+    <main class="menu-main">
+      <div class="menu-topline"><span>ОПЕРАЦИЯ · SAND STONES</span><span class="build-tag">COMMUNITY BUILD</span></div>
+      <section id="authPanel" class="menu-view auth-view">
+        <div class="eyebrow">WELCOME BACK</div><h1>ВОЙТИ В ИГРУ</h1>
+        <p class="menu-subtitle">Создай аккаунт или войди, чтобы сохранить свой профиль и статистику.</p>
+        <div class="auth-fields">
+          <label>НИКНЕЙМ<input id="authUsername" autocomplete="username" maxlength="16" placeholder="Например, Player_01"></label>
+          <label>ПАРОЛЬ<input id="authPassword" type="password" autocomplete="current-password" placeholder="Минимум 8 символов"></label>
+        </div>
+        <div id="authError" class="auth-error" aria-live="polite"></div>
+        <div class="auth-actions"><button id="loginBtn" class="primary-action">ВОЙТИ <span>→</span></button><button id="registerBtn" class="secondary-action">СОЗДАТЬ АККАУНТ</button></div>
+        <p class="auth-note">Пароль хранится в виде криптографического хеша. Не используй пароль от других сервисов.</p>
+      </section>
+      <section id="mainPanel" class="menu-view hidden">
+        <div class="eyebrow">TACTICAL OPERATIONS</div><h1>ГЛАВНОЕ МЕНЮ</h1>
+        <p class="menu-subtitle">Выбери режим и возвращайся на поле боя.</p>
+        <div class="menu-actions">
+          <button id="joinBtn" class="primary-action play-action"><span class="play-icon">▶</span><span>ИГРАТЬ</span><small>ПОДКЛЮЧИТЬСЯ К МАТЧУ</small></button>
+          <div class="menu-action-grid">
+            <button id="profileBtn" class="menu-tile"><b>01</b><span>ПРОФИЛЬ</span><small>Статистика аккаунта</small></button>
+            <button id="leaderboardBtn" class="menu-tile"><b>02</b><span>РЕЙТИНГ</span><small>Лучшие игроки</small></button>
+            <button id="adminBtn" class="menu-tile hidden"><b>03</b><span>АДМИН-ПАНЕЛЬ</span><small>Управление сервером</small></button>
+            <button id="logoutBtn" class="menu-tile logout-tile"><b>×</b><span>ВЫЙТИ</span><small>Завершить сессию</small></button>
+          </div>
+        </div>
+        <div class="menu-footer"><span class="online-dot"></span> ACCOUNT AUTHENTICATED <span id="menuUsername"></span></div>
+      </section>
+      <section id="profilePanel" class="menu-view hidden">
+        <button class="back-menu" data-back>← НАЗАД</button><div class="eyebrow">PLAYER DOSSIER</div><h1>ПРОФИЛЬ</h1>
+        <div id="profileContent" class="data-panel">Загрузка профиля…</div>
+      </section>
+      <section id="leaderboardPanel" class="menu-view hidden">
+        <button class="back-menu" data-back>← НАЗАД</button><div class="eyebrow">GLOBAL STANDINGS</div><h1>РЕЙТИНГ</h1>
+        <div id="leaderboardContent" class="data-panel">Загрузка рейтинга…</div>
+      </section>
+      <section id="adminPanel" class="menu-view hidden">
+        <button class="back-menu" data-back>← НАЗАД</button><div class="eyebrow">SERVER CONTROL</div><h1>АДМИН-ПАНЕЛЬ</h1>
+        <div class="admin-toolbar"><span>АККАУНТЫ И МОДЕРАЦИЯ</span><button id="refreshAdminBtn" class="secondary-action">ОБНОВИТЬ</button></div>
+        <div id="adminContent" class="data-panel">Загрузка пользователей…</div>
+      </section>
+    </main>
+    <aside class="menu-art"><div class="art-kicker">COUNTER-TERRORIST STRIKE FORCE</div><div class="art-title">SAND<br><span>STONES</span></div><div class="art-bottom">COMPETE · IMPROVE · DOMINATE</div></aside>
+  </div>
 </div>
 
 <div id="hud">
@@ -826,20 +921,99 @@ function hideBomb() {
 // ============================================================
 //  SOCKET.IO
 // ============================================================
-const socket = io();
+const socket = io({ autoConnect: false });
 
 const menu = document.getElementById('menu');
 const hud = document.getElementById('hud');
 const joinBtn = document.getElementById('joinBtn');
 const nameInput = document.getElementById('nameInput');
 
+
+let currentAccount = null;
+const menuViews = ['authPanel','mainPanel','profilePanel','leaderboardPanel','adminPanel'];
+function showMenuView(id) {
+  for (const view of menuViews) document.getElementById(view).classList.toggle('hidden', view !== id);
+}
+async function api(path, options = {}) {
+  const response = await fetch(path, { credentials:'same-origin', headers:{'Content-Type':'application/json', ...(options.headers||{})}, ...options });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Ошибка запроса');
+  return data;
+}
+function setAccount(user) {
+  currentAccount = user;
+  document.getElementById('accountBadge').classList.remove('hidden');
+  document.getElementById('accountBadgeName').textContent = user.username;
+  document.getElementById('accountBadgeRole').textContent = user.role === 'admin' ? 'ADMIN' : 'PLAYER';
+  document.getElementById('menuUsername').textContent = user.username.toUpperCase();
+  document.getElementById('adminBtn').classList.toggle('hidden', user.role !== 'admin');
+  showMenuView('mainPanel');
+}
+function showAuthError(message) { document.getElementById('authError').textContent = message || ''; }
+async function authenticate(mode) {
+  showAuthError('');
+  const username = document.getElementById('authUsername').value.trim();
+  const password = document.getElementById('authPassword').value;
+  try {
+    const result = await api('/api/auth/' + mode, { method:'POST', body:JSON.stringify({ username, password }) });
+    setAccount(result.user);
+    document.getElementById('authPassword').value = '';
+  } catch (e) { showAuthError(e.message); }
+}
+document.getElementById('loginBtn').onclick = () => authenticate('login');
+document.getElementById('registerBtn').onclick = () => authenticate('register');
+document.getElementById('authPassword').addEventListener('keydown', e => { if (e.key === 'Enter') authenticate('login'); });
+document.getElementById('logoutBtn').onclick = async () => {
+  try { await api('/api/auth/logout', { method:'POST' }); } catch {}
+  socket.disconnect(); currentAccount = null;
+  document.getElementById('accountBadge').classList.add('hidden');
+  showMenuView('authPanel');
+};
+document.getElementById('profileBtn').onclick = async () => {
+  showMenuView('profilePanel');
+  const box = document.getElementById('profileContent'); box.textContent = 'Загрузка профиля…';
+  try {
+    const { user } = await api('/api/profile');
+    box.innerHTML = '<div style="font-size:18px;margin-bottom:16px;color:#eee"></div><div class="profile-stats"><div class="stat-card"><b>'+user.kills+'</b><small>KILLS</small></div><div class="stat-card"><b>'+user.deaths+'</b><small>DEATHS</small></div><div class="stat-card"><b>'+user.wins+'</b><small>WINS</small></div></div><p style="margin-top:16px;color:#89959a;font-size:11px">Аккаунт создан: '+new Date(user.createdAt).toLocaleDateString()+'</p>';
+    box.querySelector('div').textContent = user.username + (user.role === 'admin' ? ' · ADMIN' : '');
+  } catch(e) { box.textContent = e.message; }
+};
+document.getElementById('leaderboardBtn').onclick = async () => {
+  showMenuView('leaderboardPanel');
+  const box = document.getElementById('leaderboardContent'); box.textContent = 'Загрузка рейтинга…';
+  try {
+    const { users } = await api('/api/leaderboard');
+    box.innerHTML = users.length ? users.map((u,i)=>'<div class="rank-row"><b>#'+(i+1)+'</b><span>'+u.username+'</span><span>'+u.kills+' K</span><span>'+u.deaths+' D</span></div>').join('') : 'Пока нет игроков';
+  } catch(e) { box.textContent = e.message; }
+};
+async function loadAdminUsers() {
+  const box = document.getElementById('adminContent'); box.textContent = 'Загрузка пользователей…';
+  try {
+    const { users } = await api('/api/admin/users');
+    box.innerHTML = users.map(u=>'<div class="user-row"><span>'+u.username+' <small>'+(u.banned?'· BANNED':'')+'</small></span><span>'+u.role.toUpperCase()+'</span><span>'+u.kills+' K / '+u.deaths+' D</span><button class="'+(u.banned?'':'danger')+'" data-ban="'+u.id+'" data-state="'+(!u.banned)+'">'+(u.banned?'РАЗБАН':'БАН')+'</button><button class="role-action" data-role="'+u.id+'" data-next="'+(u.role==='admin'?'user':'admin')+'">'+(u.role==='admin'?'СНЯТЬ ADMIN':'ADMIN')+'</button></div>').join('') || 'Нет аккаунтов';
+    box.querySelectorAll('[data-ban]').forEach(btn=>btn.onclick=async()=>{ try { await api('/api/admin/users/'+btn.dataset.ban,{method:'PATCH',body:JSON.stringify({banned:btn.dataset.state==='true'})}); loadAdminUsers(); } catch(e) { alert(e.message); }});
+    box.querySelectorAll('[data-role]').forEach(btn=>btn.onclick=async()=>{ try { await api('/api/admin/users/'+btn.dataset.role,{method:'PATCH',body:JSON.stringify({role:btn.dataset.next})}); loadAdminUsers(); } catch(e) { alert(e.message); }});
+  } catch(e) { box.textContent = e.message; }
+}
+document.getElementById('adminBtn').onclick = () => { showMenuView('adminPanel'); loadAdminUsers(); };
+document.getElementById('refreshAdminBtn').onclick = loadAdminUsers;
+document.querySelectorAll('[data-back]').forEach(btn=>btn.onclick=()=>showMenuView('mainPanel'));
+async function restoreSession() {
+  try { const { user } = await api('/api/auth/me'); setAccount(user); }
+  catch { showMenuView('authPanel'); }
+}
+restoreSession();
+
 joinBtn.onclick = () => {
-  const name = (nameInput.value || 'Player').slice(0, 16);
   initAudio();
-  socket.emit('join', { name });
-  menu.style.display = 'none';
-  hud.style.display = 'block';
-  canvas.requestPointerLock?.();
+  const begin = () => {
+    socket.emit('join', {});
+    menu.style.display = 'none';
+    hud.style.display = 'block';
+    canvas.requestPointerLock?.();
+  };
+  if (socket.connected) begin();
+  else { socket.once('connect', begin); socket.connect(); }
 };
 
 canvas.addEventListener('click', () => {
