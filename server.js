@@ -5,11 +5,22 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// Railway: порт приходит из переменной окружения PORT.
+// Локально, если PORT не задан, используется 3000.
 const PORT = process.env.PORT || 3000;
 
 const app = express();
 const httpServer = createServer(app);
-const io = new Server(httpServer, { cors: { origin: '*' } });
+
+// ВАЖНО для Railway: perMessageDeflate: false, иначе прокси рвёт WS-соединения.
+const io = new Server(httpServer, {
+  cors: { origin: '*' },
+  perMessageDeflate: false,
+  pingInterval: 25000,
+  pingTimeout: 20000,
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ---------------- Константы ----------------
@@ -39,7 +50,7 @@ const BOMBSITES = [
 // ---------------- Состояние ----------------
 const players = new Map();
 let round = {
-  phase: 'idle',       // idle | freeze | live | ended
+  phase: 'idle',
   number: 0,
   tScore: 0,
   ctScore: 0,
@@ -86,7 +97,6 @@ function broadcastRound() {
 }
 
 function respawnAll() {
-  // Сброс бомбы
   round.bomb = null;
 
   for (const p of players.values()) {
@@ -103,11 +113,9 @@ function respawnAll() {
     p.reserve = WEAPONS[p.weapon].reserve;
   }
 
-  // Выдать бомбу случайному T
   const ts = [...players.values()].filter(p => p.team === 'T' && p.alive);
   if (ts.length) ts[Math.floor(Math.random() * ts.length)].hasBomb = true;
 
-  // Отослать позиции всем
   for (const p of players.values()) {
     io.emit('playerMoved', { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.alive });
     io.to(p.id).emit('roundReset', {
@@ -237,10 +245,7 @@ io.on('connection', (socket) => {
     broadcastScores();
 
     if (round.phase === 'idle') startRound();
-    else if (round.phase === 'freeze' || round.phase === 'live') {
-      // Войти в текущий раунд "живым" — но без бомбы
-      broadcastRound();
-    }
+    else broadcastRound();
   });
 
   socket.on('move', (d = {}) => {
@@ -388,4 +393,6 @@ io.on('connection', (socket) => {
   });
 });
 
-httpServer.listen(PORT, () => console.log(`Mini CS 2 running: http://localhost:${PORT}`));
+httpServer.listen(PORT, '0.0.0.0', () => {
+  console.log(`Mini CS 2 running on port ${PORT}`);
+});
