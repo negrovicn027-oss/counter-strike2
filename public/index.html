@@ -78,11 +78,10 @@
   #menu .secondary-action { background:#22292d; color:#c7cdd0; border:1px solid #ffffff1c; padding:14px 18px; font-size:10px; }
   #menu .primary-action { background:#e2a53c; color:#17130d; border:0; padding:16px 24px; text-align:left; font-size:14px; }
   #menu .back-menu { background:transparent; color:#dba64c; border:0; padding:0; font-size:10px; }
-  .user-row { display:grid; grid-template-columns:minmax(90px,1fr) 70px 80px 70px 70px; gap:8px; align-items:center; padding:10px 0; border-bottom:1px solid #ffffff12; font-size:12px; }
-  .user-row small { color:#7e898e; }.user-row button { padding:7px 8px; background:#293238; color:#eee; border:1px solid #ffffff20; cursor:pointer; font-size:9px; }
-  .user-row button.danger { color:#ff927f; }.rank-row { display:grid; grid-template-columns:35px 1fr 65px 65px; padding:10px 0; border-bottom:1px solid #ffffff12; font-size:12px; }.rank-row b { color:#e6ad4a; }
+  .user-row { display:grid; grid-template-columns:minmax(120px,1fr) auto auto auto auto minmax(150px,1fr) auto; gap:8px; align-items:center; padding:12px 0; border-bottom:1px solid #ffffff12; font-size:12px; }
+  .user-row small { color:#7e898e; }.user-row button,.user-row select { padding:7px 8px; background:#293238; color:#eee; border:1px solid #ffffff20; cursor:pointer; font-size:9px; min-width:0; }.user-row .owned-skins { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; color:#c8d0d2; }.user-row .owned-skins button { margin-left:6px; color:#ff927f; padding:2px 6px; }.rank-row { display:grid; grid-template-columns:35px 1fr 65px 65px; padding:10px 0; border-bottom:1px solid #ffffff12; font-size:12px; }.rank-row b { color:#e6ad4a; }
   @media(max-width:900px) { .menu-shell { grid-template-columns:64px 1fr; }.menu-art { display:none; }.menu-rail { padding:20px 8px; } .menu-main { padding:24px; } }
-  @media(max-width:520px) { .menu-shell { grid-template-columns:1fr; }.menu-rail { display:none; }.menu-main { padding:18px; }.menu-view { padding:28px 0; }.menu-action-grid { grid-template-columns:1fr 1fr; }.user-row { grid-template-columns:1fr 55px 70px; }.user-row .role-action { display:none; } }
+  @media(max-width:520px) { .menu-shell { grid-template-columns:1fr; }.menu-rail { display:none; }.menu-main { padding:18px; }.menu-view { padding:28px 0; }.menu-action-grid { grid-template-columns:1fr 1fr; }.user-row { grid-template-columns:1fr 1fr; }.user-row .owned-skins { grid-column:1/-1; } }
 
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
 
@@ -835,6 +834,12 @@ function buildWeaponModel(kind) {
     addPart(new THREE.BoxGeometry(0.025,0.035,0.025), metal, [0,0.085,-0.56]);
     addPart(new THREE.BoxGeometry(0.025,0.035,0.025), metal, [0,0.075,0.12]);
     addPart(new THREE.BoxGeometry(0.02,0.025,0.12), metal, [0,0.065,-0.34]);
+    addPart(new THREE.BoxGeometry(0.07,0.025,0.34), dark, [0,0.075,-0.2]); // top rail
+    addPart(new THREE.BoxGeometry(0.09,0.035,0.06), metal, [0,0.105,-0.42]); // front sight
+    addPart(new THREE.BoxGeometry(0.08,0.035,0.055), metal, [0,0.105,0.02]); // rear sight
+    addPart(new THREE.BoxGeometry(0.025,0.035,0.07), metal, [0.048,0.035,-0.02]); // charging handle
+    addPart(new THREE.TorusGeometry(0.045,0.009,6,12,Math.PI), metal, [0,-0.045,-0.03], [Math.PI/2,0,0]); // trigger guard
+    addPart(new THREE.CylinderGeometry(0.022,0.022,0.045,10), dark, [0,0.015,-0.94], [Math.PI/2,0,0]); // muzzle brake
     weaponParts.muzzlePos = new THREE.Vector3(0,0.02,-0.94);
   } else {
     addPart(new THREE.BoxGeometry(0.055,0.07,0.25), metal, [0,0.02,-0.11]);
@@ -842,6 +847,10 @@ function buildWeaponModel(kind) {
     addPart(new THREE.CylinderGeometry(0.012,0.012,0.28,10), metal, [0,0.02,-0.29], [Math.PI/2,0,0]);
     addPart(new THREE.BoxGeometry(0.045,0.14,0.065), polymer, [0,-0.12,0.045], [-0.16,0,0]);
     addPart(new THREE.BoxGeometry(0.018,0.025,0.03), metal, [0,0.07,-0.18]);
+    addPart(new THREE.BoxGeometry(0.065,0.025,0.12), dark, [0,0.075,-0.12]); // pistol slide serrations
+    addPart(new THREE.BoxGeometry(0.02,0.04,0.035), metal, [0,0.095,-0.23]); // front sight
+    addPart(new THREE.BoxGeometry(0.025,0.04,0.03), metal, [0,0.095,-0.015]); // rear sight
+    addPart(new THREE.TorusGeometry(0.035,0.007,6,12,Math.PI), metal, [0,-0.04,0.015], [Math.PI/2,0,0]); // trigger guard
     weaponParts.muzzlePos = new THREE.Vector3(0,0.02,-0.43);
   }
   weaponGroup.position.set(0.22,-0.22,-0.45);
