@@ -1022,7 +1022,8 @@ function addKillFeed(k) {
   row.className = 'killrow';
   const tClass = k.killerTeam === 'T' ? 'tk' : 'vk';
   const vClass = k.victimTeam === 'T' ? 'tk' : 'vk';
-  const weaponIcon = (k.weapon === 'ak47' || k.weapon === 'm4a1' || k.weapon === 'rifle') ? '▮' : '▯';
+  const killWeapon = k.weapon || (k.killerId === player.id ? player.weapon : null);
+  const weaponIcon = (killWeapon === 'ak47' || killWeapon === 'm4a1' || killWeapon === 'rifle') ? '▮' : '▯';
   row.innerHTML =
     `<span class="${tClass}">${k.killerName}</span>` +
     `<span class="weapon-icon">${weaponIcon}</span>` +
