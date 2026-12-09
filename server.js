@@ -49,6 +49,10 @@ function verifyPassword(password, user) {
   const candidate = crypto.scryptSync(password, user.salt, 64);
   return crypto.timingSafeEqual(candidate, Buffer.from(user.passwordHash, 'hex'));
 }
+if (process.env.NODE_ENV === 'production' && !process.env.AUTH_SECRET)
+  throw new Error('AUTH_SECRET must be set in production');
+if (process.env.NODE_ENV === 'production' && (!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD.length < 8))
+  throw new Error('Set ADMIN_USERNAME and an ADMIN_PASSWORD of at least 8 characters in production');
 const AUTH_SECRET = process.env.AUTH_SECRET || crypto.randomBytes(32).toString('hex');
 function issueToken(user) {
   const payload = Buffer.from(JSON.stringify({ id:user.id, v:user.tokenVersion || 0,
