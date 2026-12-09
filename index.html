@@ -9,7 +9,6 @@
     font-family: 'Segoe UI', Tahoma, sans-serif; color: #fff; user-select: none; }
   #c { display: block; width: 100%; height: 100%; }
 
-  /* Меню */
   #menu {
     position: fixed; inset: 0; display: flex; flex-direction: column;
     align-items: center; justify-content: center; z-index: 100;
@@ -27,7 +26,6 @@
   #menu .hint { margin-top: 26px; font-size: 13px; color: #8a7a55; text-align: center;
     line-height: 1.6; max-width: 520px; }
 
-  /* HUD */
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
 
   #crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
@@ -54,7 +52,7 @@
     background: rgba(0,0,0,0.55); padding: 8px 20px; border-radius: 6px;
     font-size: 22px; font-weight: bold; }
   #scoreT { color: #e0a02a; } #scoreCT { color: #4a9fe0; }
-  #timer { min-width: 90px; text-align: center; font-variant-numeric: tabular-nums; }
+  #timer { min-width: 110px; text-align: center; font-variant-numeric: tabular-nums; }
   #bombInfo { position: absolute; top: 62px; left: 50%; transform: translateX(-50%);
     color: #ff5522; font-size: 16px; font-weight: bold; display: none;
     background: rgba(0,0,0,0.5); padding: 4px 12px; border-radius: 4px; }
@@ -74,7 +72,7 @@
   #weapon { font-size: 13px; color: #ccc; letter-spacing: 2px; margin-top: 2px; }
 
   #killfeed { position: absolute; top: 20px; right: 20px; text-align: right;
-    font-size: 14px; }
+    font-size: 14px; max-width: 360px; }
   .killrow { margin-bottom: 4px; padding: 4px 10px; border-radius: 4px;
     background: rgba(0,0,0,0.55); animation: fade 0.3s ease; }
   .killrow .tk { color: #e0a02a; }
@@ -89,7 +87,6 @@
   #plantLabel { position: absolute; left: 50%; top: calc(62% - 22px); transform: translateX(-50%);
     font-size: 13px; color: #fff; display: none; text-shadow: 0 0 4px #000; }
 
-  /* Scoreboard */
   #scoreboard { position: fixed; inset: 0; display: none; align-items: center;
     justify-content: center; z-index: 50; background: rgba(0,0,0,0.4); }
   #scoreboard.show { display: flex; }
@@ -104,7 +101,6 @@
   #scoreboard .ctteam { color: #4a9fe0; }
   #scoreboard .dead { opacity: 0.45; }
 
-  /* Buy menu */
   #buyMenu { position: fixed; inset: 0; display: none; align-items: center;
     justify-content: center; z-index: 60; background: rgba(0,0,0,0.7); }
   #buyMenu.show { display: flex; }
@@ -121,7 +117,6 @@
   #buyMenu button.unavail { opacity: 0.35; cursor: not-allowed; }
   #buyMenu .foot { text-align: center; color: #889; font-size: 12px; margin-top: 14px; }
 
-  /* Overlays */
   #roundEnd, #deathOverlay, #gameOver {
     position: fixed; inset: 0; display: none; flex-direction: column;
     align-items: center; justify-content: center; z-index: 40;
@@ -220,6 +215,7 @@
   <p id="gameResult"></p>
 </div>
 
+<script src="/socket.io/socket.io.js"></script>
 <script type="importmap">
 { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
 </script>
@@ -228,14 +224,15 @@
 import * as THREE from 'three';
 
 // ============================================================
-//  ГЛОБАЛЬНЫЕ КОНСТАНТЫ И СОСТОЯНИЕ
+//  КОНСТАНТЫ
 // ============================================================
 const EYE_HEIGHT = 1.6;
 const PLAYER_RADIUS = 0.4;
 const GRAVITY = -28;
 const JUMP_V = 9;
 const MOVE_SPEED = 6.5;
-const SEND_RATE = 1000 / 20; // 20 Hz
+const SEND_RATE = 1000 / 20;
+const ARENA_LIMIT = 39;
 
 const WEAPONS = {
   glock: { name: 'Glock-18', dmgBody: 30, dmgHead: 90,  price: 0,    ammo: 20, reserve: 60, rate: 150, team: 'T'    },
@@ -245,32 +242,25 @@ const WEAPONS = {
   m4a1:  { name: 'M4A1-S',   dmgBody: 30, dmgHead: 92,  price: 2900, ammo: 30, reserve: 90, rate: 100, team: 'CT'   },
 };
 
-// Коллизии карты (AABB, ось Y не учитываем — стены/ящики от пола до потолка)
 const COLLISION_BOXES = [
-  // Периметр
   { minX: -42, maxX:  42, minZ: -42, maxZ: -40, color: 0x9c8a5c },
   { minX: -42, maxX:  42, minZ:  40, maxZ:  42, color: 0x9c8a5c },
   { minX: -42, maxX: -40, minZ: -42, maxZ:  42, color: 0x9c8a5c },
   { minX:  40, maxX:  42, minZ: -42, maxZ:  42, color: 0x9c8a5c },
-  // Сайт A (около 24, -24)
   { minX:  20, maxX:  24, minZ: -24, maxZ: -20, color: 0x6b4a1e },
   { minX:  28, maxX:  32, minZ: -28, maxZ: -24, color: 0x6b4a1e },
   { minX:  22, maxX:  26, minZ: -32, maxZ: -28, color: 0x6b4a1e },
-  // Сайт B (около -24, -24)
   { minX: -24, maxX: -20, minZ: -24, maxZ: -20, color: 0x6b4a1e },
   { minX: -32, maxX: -28, minZ: -28, maxZ: -24, color: 0x6b4a1e },
   { minX: -26, maxX: -22, minZ: -32, maxZ: -28, color: 0x6b4a1e },
-  // Мид
-  { minX: -4, maxX:  4, minZ:  -6, maxZ:  -2, color: 0x6b4a1e },
-  { minX: -2, maxX:  2, minZ:   6, maxZ:  10, color: 0x6b4a1e },
-  // Прочее укрытие
-  { minX: -12, maxX: -8, minZ:  14, maxZ:  18, color: 0x6b4a1e },
-  { minX:   8, maxX: 12, minZ:  14, maxZ:  18, color: 0x6b4a1e },
+  { minX:  -4, maxX:   4, minZ:  -6, maxZ:  -2, color: 0x6b4a1e },
+  { minX:  -2, maxX:   2, minZ:   6, maxZ:  10, color: 0x6b4a1e },
+  { minX: -12, maxX:  -8, minZ:  14, maxZ:  18, color: 0x6b4a1e },
+  { minX:   8, maxX:  12, minZ:  14, maxZ:  18, color: 0x6b4a1e },
   { minX: -14, maxX: -10, minZ:  -2, maxZ:   2, color: 0x6b4a1e },
   { minX:  10, maxX:  14, minZ:  -2, maxZ:   2, color: 0x6b4a1e },
 ];
 
-// Сайты (для рендера)
 const BOMBSITES = [
   { id: 'A', x:  24, z: -24, r: 5 },
   { id: 'B', x: -24, z: -24, r: 5 },
@@ -287,7 +277,6 @@ function initAudio() {
 function playShotSound() {
   if (!audioCtx) return;
   const t = audioCtx.currentTime;
-  // Noise burst
   const len = Math.floor(audioCtx.sampleRate * 0.12);
   const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
   const d = buf.getChannelData(0);
@@ -299,7 +288,7 @@ function playShotSound() {
   g1.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
   noise.connect(lp).connect(g1).connect(audioCtx.destination);
   noise.start(t); noise.stop(t + 0.14);
-  // Thump
+
   const osc = audioCtx.createOscillator(); osc.type = 'sine';
   osc.frequency.setValueAtTime(140, t);
   osc.frequency.exponentialRampToValueAtTime(40, t + 0.12);
@@ -374,7 +363,6 @@ const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerH
 camera.position.set(0, EYE_HEIGHT, 0);
 scene.add(camera);
 
-// Освещение
 scene.add(new THREE.AmbientLight(0xffffff, 0.55));
 const sun = new THREE.DirectionalLight(0xffe6b0, 1.0);
 sun.position.set(30, 60, 20);
@@ -382,15 +370,11 @@ scene.add(sun);
 const camLight = new THREE.PointLight(0xffffee, 0.4, 15);
 camera.add(camLight);
 
-// Пол
-const floorGeo = new THREE.PlaneGeometry(84, 84);
 const floorMat = new THREE.MeshLambertMaterial({ color: 0xc9b483 });
-const floor = new THREE.Mesh(floorGeo, floorMat);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(84, 84), floorMat);
 floor.rotation.x = -Math.PI / 2;
-floor.position.y = 0;
 scene.add(floor);
 
-// Бомбсайты (визуальные маркеры)
 for (const site of BOMBSITES) {
   const ringGeo = new THREE.RingGeometry(site.r - 0.4, site.r, 40);
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xff3a3a, side: THREE.DoubleSide, transparent: true, opacity: 0.55 });
@@ -398,21 +382,23 @@ for (const site of BOMBSITES) {
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(site.x, 0.02, site.z);
   scene.add(ring);
-  const letterCanvas = document.createElement('canvas');
-  letterCanvas.width = letterCanvas.height = 128;
-  const ctx = letterCanvas.getContext('2d');
-  ctx.fillStyle = 'rgba(0,0,0,0)'; ctx.fillRect(0, 0, 128, 128);
-  ctx.fillStyle = '#ff3a3a'; ctx.font = 'bold 100px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(site.id, 64, 68);
-  const tex = new THREE.CanvasTexture(letterCanvas);
+
+  const lc = document.createElement('canvas');
+  lc.width = lc.height = 128;
+  const lctx = lc.getContext('2d');
+  lctx.fillStyle = '#ff3a3a';
+  lctx.font = 'bold 100px Arial';
+  lctx.textAlign = 'center';
+  lctx.textBaseline = 'middle';
+  lctx.fillText(site.id, 64, 68);
+  const tex = new THREE.CanvasTexture(lc);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
   sprite.position.set(site.x, 0.05, site.z);
   sprite.scale.set(3, 3, 1);
   scene.add(sprite);
 }
 
-// Стены/ящики — визуал + массив для raycast
-const worldMeshes = []; // для проверки прострела
+const worldMeshes = [];
 for (const b of COLLISION_BOXES) {
   const w = b.maxX - b.minX;
   const d = b.maxZ - b.minZ;
@@ -426,36 +412,24 @@ for (const b of COLLISION_BOXES) {
 }
 
 // ============================================================
-//  ЛОКАЛЬНЫЙ ИГРОК + WEAPON VIEWMODEL
+//  ЛОКАЛЬНЫЙ ИГРОК + VIEWMODEL
 // ============================================================
 const player = {
-  id: null,
-  team: null,
-  name: '',
-  hp: 100,
-  money: 800,
+  id: null, team: null, name: '',
+  hp: 100, money: 800,
   x: 0, y: 0, z: 0,
   yaw: 0, pitch: 0,
-  vy: 0,
-  onGround: true,
-  alive: true,
-  weapon: 'glock',
-  ammo: 20,
-  reserve: 60,
-  hasBomb: false,
-  reloading: false,
-  lastShot: 0,
-  lastMoveSent: 0,
-  plantedOrDefusing: false,
+  vy: 0, onGround: true, alive: true,
+  weapon: 'glock', ammo: 20, reserve: 60,
+  hasBomb: false, reloading: false,
+  lastShot: 0, lastMoveSent: 0,
 };
 
-// viewmodel группа, прикреплённая к камере
 const weaponGroup = new THREE.Group();
 camera.add(weaponGroup);
 const weaponParts = {};
 
 function buildWeaponModel(kind) {
-  // Очищаем
   while (weaponGroup.children.length) {
     const c = weaponGroup.children.pop();
     c.geometry?.dispose?.();
@@ -466,57 +440,56 @@ function buildWeaponModel(kind) {
   const matWood = new THREE.MeshLambertMaterial({ color: 0x5a3a1a });
 
   if (kind === 'ak47' || kind === 'm4a1') {
-    // Ложе/приклад
     const stock = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 0.28), kind === 'ak47' ? matWood : matDark);
     stock.position.set(0, -0.02, 0.08);
     weaponGroup.add(stock);
-    // Корпус
+
     const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.32), matDark);
     receiver.position.set(0, 0, -0.15);
     weaponGroup.add(receiver);
-    // Ствол
+
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.42, 8), matMetal);
     barrel.rotation.x = Math.PI / 2;
     barrel.position.set(0, 0.015, -0.5);
     weaponGroup.add(barrel);
-    // Магазин
+
     const mag = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.16, 0.08), kind === 'ak47' ? matMetal : matDark);
     mag.position.set(0, -0.11, -0.13);
     mag.rotation.x = 0.25;
     weaponGroup.add(mag);
-    // Рукоять
+
     const grip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.06), matDark);
     grip.position.set(0, -0.09, 0.02);
     grip.rotation.x = -0.2;
     weaponGroup.add(grip);
-    // Мушка
+
     const front = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.03, 0.01), matMetal);
     front.position.set(0, 0.05, -0.62);
     weaponGroup.add(front);
-    // Точка вылета пламени
+
     weaponParts.muzzlePos = new THREE.Vector3(0, 0.02, -0.72);
   } else {
-    // Пистолет
     const slide = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.24), matMetal);
     slide.position.set(0, 0.02, -0.1);
     weaponGroup.add(slide);
+
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.09, 0.12), matDark);
     body.position.set(0, -0.04, -0.02);
     weaponGroup.add(body);
+
     const grip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.06), matDark);
     grip.position.set(0, -0.14, 0.02);
     grip.rotation.x = -0.15;
     weaponGroup.add(grip);
+
     weaponParts.muzzlePos = new THREE.Vector3(0, 0.02, -0.24);
   }
 
-  // Базовое положение viewmodel
   weaponGroup.position.set(0.22, -0.22, -0.45);
   weaponParts.basePos = weaponGroup.position.clone();
   weaponParts.recoil = 0;
 }
 
-// Muzzle flash
 const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: 0xffdd66, transparent: true, opacity: 0, side: THREE.DoubleSide });
 const muzzleFlash = new THREE.Mesh(new THREE.CircleGeometry(0.12, 8), muzzleFlashMat);
 muzzleFlash.position.copy(weaponParts.muzzlePos || new THREE.Vector3(0, 0, -0.5));
@@ -526,9 +499,9 @@ let muzzleTimer = 0;
 buildWeaponModel('glock');
 
 // ============================================================
-//  ВРАЖЕСКИЕ ИГРОКИ
+//  ВРАГИ
 // ============================================================
-const enemyGroups = new Map(); // id -> { group, visual, headMesh, bodyMesh, name, team }
+const enemyGroups = new Map();
 
 function buildEnemyModel(team, name) {
   const g = new THREE.Group();
@@ -536,26 +509,24 @@ function buildEnemyModel(team, name) {
   const mat = new THREE.MeshLambertMaterial({ color });
   const skin = new THREE.MeshLambertMaterial({ color: 0xd8b090 });
 
-  // Корпус
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, 0.42), mat);
   body.position.y = 0.95;
   g.add(body);
-  // Голова
+
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), skin);
   head.position.y = 1.68;
   g.add(head);
-  // Ноги
+
   const legL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.5, 0.24), mat);
   legL.position.set(-0.18, 0.35, 0);
   g.add(legL);
   const legR = legL.clone(); legR.position.x = 0.18; g.add(legR);
-  // Руки
+
   const armL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.7, 0.18), mat);
   armL.position.set(-0.42, 1.05, 0);
   g.add(armL);
   const armR = armL.clone(); armR.position.x = 0.42; g.add(armR);
 
-  // Невидимые хитбоксы
   const headHit = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
   headHit.position.y = 1.68;
   g.add(headHit);
@@ -563,14 +534,15 @@ function buildEnemyModel(team, name) {
   bodyHit.position.y = 0.85;
   g.add(bodyHit);
 
-  // Никнейм
   const nc = document.createElement('canvas');
   nc.width = 256; nc.height = 64;
   const nctx = nc.getContext('2d');
   nctx.fillStyle = 'rgba(0,0,0,0.55)';
   nctx.fillRect(0, 0, 256, 64);
   nctx.fillStyle = team === 'T' ? '#ffbb88' : '#88bbff';
-  nctx.font = 'bold 36px Arial'; nctx.textAlign = 'center'; nctx.textBaseline = 'middle';
+  nctx.font = 'bold 36px Arial';
+  nctx.textAlign = 'center';
+  nctx.textBaseline = 'middle';
   nctx.fillText(name, 128, 34);
   const ntex = new THREE.CanvasTexture(nc);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: ntex, transparent: true }));
@@ -581,7 +553,6 @@ function buildEnemyModel(team, name) {
   return { group: g, headHit, bodyHit, name, team };
 }
 
-// Бомба (визуал, если поставлена)
 let bombVisual = null;
 function showBomb(x, z) {
   if (bombVisual) scene.remove(bombVisual);
@@ -625,7 +596,6 @@ canvas.addEventListener('click', () => {
   }
 });
 
-// --- События сервера ---
 socket.on('init', (data) => {
   player.id = data.id;
   player.team = data.team;
@@ -662,13 +632,10 @@ socket.on('playerMoved', (d) => {
 });
 
 socket.on('playerShot', (d) => {
-  // далёкий звук выстрела
   if (d.id !== player.id) playShotSound();
 });
 
-socket.on('scores', (list) => {
-  updateScoreboard(list);
-});
+socket.on('scores', (list) => updateScoreboard(list));
 
 socket.on('roundState', (r) => applyRoundState(r));
 
@@ -698,12 +665,11 @@ socket.on('damaged', ({ hp }) => {
   updateHUD();
 });
 
-socket.on('kill', (k) => {
-  addKillFeed(k);
-});
+socket.on('kill', (k) => addKillFeed(k));
 
 socket.on('reloaded', ({ ammo, reserve }) => {
-  player.ammo = ammo; player.reserve = reserve; player.reloading = false;
+  player.ammo = ammo; player.reserve = reserve;
+  player.reloading = false;
   updateHUD();
 });
 
@@ -737,7 +703,7 @@ socket.on('gameOver', ({ tScore, ctScore, winner }) => {
 });
 
 // ============================================================
-//  ВСПОМОГАТЕЛЬНЫЕ UI
+//  UI
 // ============================================================
 function addEnemy(id, o) {
   if (enemyGroups.has(id)) return;
@@ -752,7 +718,6 @@ function addEnemy(id, o) {
 
 function syncWeaponModel() {
   buildWeaponModel(player.weapon);
-  // Обновить позицию muzzle flash
   if (weaponParts.muzzlePos) muzzleFlash.position.copy(weaponParts.muzzlePos);
   document.getElementById('weapon').textContent = WEAPONS[player.weapon]?.name || player.weapon;
 }
@@ -768,6 +733,7 @@ function updateHUD() {
   document.getElementById('weapon').textContent = WEAPONS[player.weapon]?.name || player.weapon;
 }
 
+let currentRound = null;
 function applyRoundState(r) {
   if (!r) return;
   currentRound = r;
@@ -781,11 +747,12 @@ function applyRoundState(r) {
     if (!r.bomb) hideBomb();
   }
   if (r.phase === 'ended') {
-    const won = (r.reason.includes('Terrorists') && player.team === 'CT')
-             || (r.reason.includes('CTs') && player.team === 'T')
-             || (r.reason.includes('Bomb exploded') && player.team === 'T')
-             || (r.reason.includes('Bomb defused') && player.team === 'CT')
-             || (r.reason.includes('Time ran out') && player.team === 'CT');
+    const won =
+      (r.reason.includes('Terrorists') && player.team === 'CT') ||
+      (r.reason.includes('CTs') && player.team === 'T') ||
+      (r.reason.includes('Bomb exploded') && player.team === 'T') ||
+      (r.reason.includes('Bomb defused') && player.team === 'CT') ||
+      (r.reason.includes('Time ran out') && player.team === 'CT');
     const el = document.getElementById('roundEnd');
     el.classList.remove('win', 'lose');
     el.classList.add(won ? 'win' : 'lose');
@@ -797,15 +764,14 @@ function applyRoundState(r) {
   }
 }
 
-let currentRound = null;
-
 function addKillFeed(k) {
   const feed = document.getElementById('killfeed');
   const row = document.createElement('div');
   row.className = 'killrow';
   const tClass = k.killerTeam === 'T' ? 'tk' : 'vk';
   const vClass = k.victimTeam === 'T' ? 'tk' : 'vk';
-  row.innerHTML = `<span class="${tClass}">${k.killerName}</span> ` +
+  row.innerHTML =
+    `<span class="${tClass}">${k.killerName}</span> ` +
     `${k.headshot ? '<span class="hs">⌖</span>' : '☠'} ` +
     `<span class="${vClass}">${k.victimName}</span>`;
   feed.appendChild(row);
@@ -822,7 +788,8 @@ function updateScoreboard(list) {
     const row = document.createElement('tr');
     row.className = p.team === 'T' ? 'tteam' : 'ctteam';
     if (!p.alive) row.classList.add('dead');
-    row.innerHTML = `<td>${p.name}${p.id === player.id ? ' (you)' : ''}</td>` +
+    row.innerHTML =
+      `<td>${p.name}${p.id === player.id ? ' (you)' : ''}</td>` +
       `<td>${p.kills}</td><td>${p.deaths}</td><td>$${p.money}</td>`;
     (p.team === 'T' ? sbT : sbCT).appendChild(row);
   }
@@ -878,13 +845,12 @@ document.addEventListener('mouseup', (e) => {
 });
 
 // ============================================================
-//  SHOOTING / RELOAD / INTERACT
+//  СТРЕЛЬБА / ПЕРЕЗАРЯДКА / ВЗАИМОДЕЙСТВИЕ
 // ============================================================
 const raycaster = new THREE.Raycaster();
 
 function tryShoot() {
-  if (!player.alive) return;
-  if (player.reloading) return;
+  if (!player.alive || player.reloading) return;
   const w = WEAPONS[player.weapon];
   if (!w) return;
   if (player.ammo <= 0) { playReloadSound(); return; }
@@ -896,19 +862,14 @@ function tryShoot() {
   playShotSound();
   muzzleTimer = 0.05;
   muzzleFlashMat.opacity = 1;
-
-  // Recoil на viewmodel
   weaponParts.recoil = 1;
 
-  // Raycast из центра экрана
   raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
   raycaster.far = 200;
 
   const targets = [...worldMeshes];
-  for (const [id, e] of enemyGroups.entries()) {
-    if (e.group.visible) {
-      targets.push(e.headHit, e.bodyHit);
-    }
+  for (const e of enemyGroups.values()) {
+    if (e.group.visible) targets.push(e.headHit, e.bodyHit);
   }
 
   const hits = raycaster.intersectObjects(targets, false);
@@ -916,10 +877,8 @@ function tryShoot() {
     const h = hits[0];
     if (h.object.userData?.enemyId) {
       const isHead = h.object.userData.part === 'head';
-      const enemyId = h.object.userData.enemyId;
-      socket.emit('hit', { targetId: enemyId, headshot: isHead });
+      socket.emit('hit', { targetId: h.object.userData.enemyId, headshot: isHead });
       playHitSound(isHead);
-      // Hit marker
       const hm = document.getElementById('hitmark');
       hm.classList.toggle('head', isHead);
       hm.style.opacity = '1';
@@ -930,10 +889,9 @@ function tryShoot() {
   socket.emit('shoot');
   updateHUD();
 
-  // Обновление положения оружия
   if (weaponParts.basePos) {
     weaponGroup.position.copy(weaponParts.basePos);
-    weaponGroup.position.z += 0.06; // отдача назад
+    weaponGroup.position.z += 0.06;
     weaponGroup.rotation.x = -0.08;
   }
 }
@@ -946,19 +904,14 @@ function tryReload() {
   if (player.reserve <= 0) return;
   player.reloading = true;
   playReloadSound();
-  setTimeout(() => {
-    socket.emit('reload');
-  }, 1200);
+  setTimeout(() => socket.emit('reload'), 1200);
 }
 
-let plantTimer = 0;
-let defuseTimer = 0;
-let interacting = false;
+let plantTimer = 0, defuseTimer = 0, interacting = false;
 
 function tryInteract(down) {
   if (!player.alive) return;
   if (down) {
-    // Проверка на закладку (T с бомбой)
     if (player.team === 'T' && player.hasBomb && !currentRound?.bomb) {
       const inSite = BOMBSITES.find(s => Math.hypot(player.x - s.x, player.z - s.z) < s.r);
       if (inSite) {
@@ -970,7 +923,6 @@ function tryInteract(down) {
         socket.emit('plantStart');
       }
     }
-    // Проверка на дефьюз (CT рядом с бомбой)
     if (player.team === 'CT' && currentRound?.bomb?.state === 'planted') {
       const b = currentRound.bomb;
       if (Math.hypot(player.x - b.x, player.z - b.z) < 2.5) {
@@ -982,19 +934,17 @@ function tryInteract(down) {
         socket.emit('defuseStart');
       }
     }
-  } else {
-    if (interacting) {
-      document.getElementById('plantLabel').style.display = 'none';
-      document.getElementById('plantBar').style.display = 'none';
-      document.getElementById('plantFill').style.width = '0%';
-      interacting = false;
-      plantTimer = 0; defuseTimer = 0;
-    }
+  } else if (interacting) {
+    document.getElementById('plantLabel').style.display = 'none';
+    document.getElementById('plantBar').style.display = 'none';
+    document.getElementById('plantFill').style.width = '0%';
+    interacting = false;
+    plantTimer = 0; defuseTimer = 0;
   }
 }
 
 // ============================================================
-//  BUY MENU
+//  МАГАЗИН
 // ============================================================
 let buyOpen = false;
 function toggleBuyMenu() {
@@ -1026,7 +976,7 @@ function renderBuyGrid() {
 }
 
 // ============================================================
-//  ФИЗИКА, КОЛЛИЗИИ, ДВИЖЕНИЕ
+//  ФИЗИКА
 // ============================================================
 function resolveCollision(pos) {
   for (const b of COLLISION_BOXES) {
@@ -1042,7 +992,6 @@ function resolveCollision(pos) {
         pos.x += (dx / dist) * push;
         pos.z += (dz / dist) * push;
       } else {
-        // Внутри бокса — вытолкнуть по ближайшей стороне
         const pushLeft = pos.x - b.minX + PLAYER_RADIUS;
         const pushRight = b.maxX - pos.x + PLAYER_RADIUS;
         const pushDown = pos.z - b.minZ + PLAYER_RADIUS;
@@ -1058,7 +1007,6 @@ function resolveCollision(pos) {
   pos.x = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, pos.x));
   pos.z = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, pos.z));
 }
-const ARENA_LIMIT = 39;
 
 // ============================================================
 //  ГЛАВНЫЙ ЦИКЛ
@@ -1074,7 +1022,6 @@ function animate() {
   lastT = now;
 
   if (player.id) {
-    // --- Движение ---
     const isLocked = document.pointerLockElement === canvas;
     let mx = 0, mz = 0;
     if (player.alive && isLocked) {
@@ -1084,7 +1031,8 @@ function animate() {
       if (keys['KeyD']) mx += 1;
     }
     if (mx || mz) {
-      const len = Math.hypot(mx, mz); mx /= len; mz /= len;
+      const len = Math.hypot(mx, mz);
+      mx /= len; mz /= len;
       const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
       const dx = mx * cos - mz * sin;
       const dz = mx * sin + mz * cos;
@@ -1096,7 +1044,6 @@ function animate() {
       bobT += dt * 3;
     }
 
-    // --- Прыжок / гравитация ---
     if (player.alive && isLocked && keys['Space'] && player.onGround) {
       player.vy = JUMP_V;
       player.onGround = false;
@@ -1105,13 +1052,11 @@ function animate() {
     player.y += player.vy * dt;
     if (player.y <= 0) { player.y = 0; player.vy = 0; player.onGround = true; }
 
-    // --- Камера ---
     camera.position.set(player.x, player.y + EYE_HEIGHT, player.z);
     camera.rotation.order = 'YXZ';
     camera.rotation.y = player.yaw;
     camera.rotation.x = player.pitch;
 
-    // --- Viewmodel ---
     const bobX = Math.sin(bobT) * 0.008;
     const bobY = Math.abs(Math.cos(bobT)) * 0.01;
     if (weaponParts.basePos) {
@@ -1127,7 +1072,6 @@ function animate() {
       }
     }
 
-    // --- Muzzle flash ---
     if (muzzleTimer > 0) {
       muzzleTimer -= dt;
       muzzleFlashMat.opacity = Math.max(0, muzzleTimer / 0.05);
@@ -1135,21 +1079,16 @@ function animate() {
       muzzleFlashMat.opacity = 0;
     }
 
-    // --- Автоматическая стрельба ---
     if (mouseDown && player.alive && isLocked) {
       const w = WEAPONS[player.weapon];
-      if (w && (player.weapon === 'ak47' || player.weapon === 'm4a1')) {
-        tryShoot();
-      }
+      if (w && (player.weapon === 'ak47' || player.weapon === 'm4a1')) tryShoot();
     }
 
-    // --- Отправка позиции ---
     if (now - player.lastMoveSent >= SEND_RATE) {
       player.lastMoveSent = now;
       socket.emit('move', { x: player.x, y: player.y, z: player.z, yaw: player.yaw });
     }
 
-    // --- План/дефьюз прогресс ---
     if (interacting) {
       const dur = interacting === 'plant' ? 3.0 : 5.0;
       if (interacting === 'plant') {
@@ -1173,10 +1112,8 @@ function animate() {
       }
     }
 
-    // --- Таймер раунда + бомба ---
     updateTimers(now);
 
-    // --- Мигание бомбы ---
     if (bombVisual && bombVisual.userData.light) {
       const lt = (now / 400) % 1;
       bombVisual.userData.light.material.color.setRGB(lt < 0.5 ? 1 : 0.3, 0.1, 0.05);
@@ -1199,7 +1136,6 @@ function updateTimers(now) {
       const left = Math.max(0, 40000 - elapsed);
       timerEl.textContent = `💣 ${(left / 1000).toFixed(1)}`;
       timerEl.style.color = '#ff3322';
-      // Бип
       if (now - lastBeepTime > 400) { lastBeepTime = now; playBeep(); }
     } else {
       const left = Math.max(0, currentRound.endsAt - Date.now());
@@ -1214,7 +1150,6 @@ function updateTimers(now) {
   }
 }
 
-// Ресайз
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
@@ -1223,7 +1158,5 @@ window.addEventListener('resize', () => {
 
 animate();
 </script>
-
-<script src="/socket.io/socket.io.js"></script>
 </body>
 </html>
