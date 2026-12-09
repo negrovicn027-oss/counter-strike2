@@ -1191,4 +1191,39 @@ function updateTimers(now) {
   const timerEl = document.getElementById('timer');
   if (currentRound.phase === 'freeze') {
     const left = Math.max(0, currentRound.endsAt - Date.now());
-    timerEl.textContent = `
+    timerEl.textContent = `Freeze ${(left / 1000).toFixed(1)}`;
+    timerEl.style.color = '#e0a02a';
+  } else if (currentRound.phase === 'live') {
+    if (currentRound.bomb && currentRound.bomb.state === 'planted') {
+      const elapsed = Date.now() - currentRound.bomb.plantedAt;
+      const left = Math.max(0, 40000 - elapsed);
+      timerEl.textContent = `💣 ${(left / 1000).toFixed(1)}`;
+      timerEl.style.color = '#ff3322';
+      // Бип
+      if (now - lastBeepTime > 400) { lastBeepTime = now; playBeep(); }
+    } else {
+      const left = Math.max(0, currentRound.endsAt - Date.now());
+      const m = Math.floor(left / 60000);
+      const s = Math.floor((left % 60000) / 1000);
+      timerEl.textContent = `${m}:${s.toString().padStart(2, '0')}`;
+      timerEl.style.color = left < 20000 ? '#ff8844' : '#fff';
+    }
+  } else if (currentRound.phase === 'ended') {
+    timerEl.textContent = 'ROUND END';
+    timerEl.style.color = '#aaa';
+  }
+}
+
+// Ресайз
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+animate();
+</script>
+
+<script src="/socket.io/socket.io.js"></script>
+</body>
+</html>
