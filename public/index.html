@@ -740,8 +740,10 @@ for(const [x,z,w,d,h] of buildings) {
   const t = 1.15, door = 2.8;
   // Задняя и передняя стены с центральным дверным проходом.
   addObstacle(x,z-d/2,w,t,h,plasterMat);
-  addObstacle(x,z+d/2,(w-door)/2,t,h,plasterMat,{});
-  addObstacle(x-(w+door)/4,z+d/2,(w-door)/2,t,h,plasterMat);
+  const wing = (w-door)/2;
+  const wingCenter = door/2 + wing/2;
+  addObstacle(x-wingCenter,z+d/2,wing,t,h,plasterMat);
+  addObstacle(x+wingCenter,z+d/2,wing,t,h,plasterMat);
   // Боковые стены; фасадные входы не перекрыты.
   addObstacle(x-w/2,z,t,d, h,plasterMat);
   addObstacle(x+w/2,z,t,d, h,plasterMat);
