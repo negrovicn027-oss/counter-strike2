@@ -1579,8 +1579,8 @@ function animate() {
       const len = Math.hypot(mx, mz);
       mx /= len; mz /= len;
       const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
-      const dx = mx * cos - mz * sin;
-      const dz = mx * sin + mz * cos;
+      const dx = mx * cos + mz * sin;
+      const dz = -mx * sin + mz * cos;
       const speed = player.crouched ? CROUCH_SPEED : (keys['ShiftLeft'] || keys['ShiftRight'] ? SPRINT_SPEED : MOVE_SPEED);
       const pos = { x: player.x + dx * speed * dt, z: player.z + dz * speed * dt };
       resolveCollision(pos);
@@ -2193,8 +2193,8 @@ function animate() {
       const len = Math.hypot(mx, mz);
       mx /= len; mz /= len;
       const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
-      const dx = mx * cos - mz * sin;
-      const dz = mx * sin + mz * cos;
+      const dx = mx * cos + mz * sin;
+      const dz = -mx * sin + mz * cos;
       const speed = player.crouched ? CROUCH_SPEED : (keys['ShiftLeft'] || keys['ShiftRight'] ? SPRINT_SPEED : MOVE_SPEED);
       const pos = { x: player.x + dx * speed * dt, z: player.z + dz * speed * dt };
       resolveCollision(pos);
