@@ -366,60 +366,59 @@ const BOMBSITES = [
 // ============================================================
 //  WEB AUDIO
 // ============================================================
+// Audio assets: SFXMint FPS Shooter pack (CC0 1.0).
+// Remote MP3s are streamed by the browser; no binary files have been uploaded to this repo.
+const SFX_URLS = {
+  gunshot: 'https://sfxmint.com/dl/impact-gunshot-08.mp3',
+  shotgun: 'https://sfxmint.com/dl/shotgun-01.mp3',
+  sniper: 'https://sfxmint.com/dl/sniper-shot-01.mp3',
+  burst: 'https://sfxmint.com/dl/automatic-gunfire-01.mp3',
+  reload: 'https://sfxmint.com/dl/mechanical-reload-08.mp3',
+  empty: 'https://sfxmint.com/dl/gun-dry-fire-01.mp3',
+  bulletHit: 'https://sfxmint.com/dl/bullet-impact-01.mp3',
+  hitmarker: 'https://sfxmint.com/dl/hitmarker-01.mp3',
+  ricochet: 'https://sfxmint.com/dl/bullet-ricochet-01.mp3',
+  explosion: 'https://sfxmint.com/dl/impact-explosion-02.mp3',
+  equip: 'https://sfxmint.com/dl/mechanical-equip-02.mp3',
+  footsteps: 'https://sfxmint.com/dl/footsteps-concrete-20.mp3'
+};
+const sfxPools = new Map();
 let audioCtx = null;
 function initAudio() {
-  if (audioCtx) return;
-  try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
-}
-function playShotSound() {
-  if (!audioCtx) return;
-  const t = audioCtx.currentTime;
-  const len = Math.floor(audioCtx.sampleRate * 0.12);
-  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
-  const noise = audioCtx.createBufferSource(); noise.buffer = buf;
-  const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
-  const g1 = audioCtx.createGain();
-  g1.gain.setValueAtTime(0.55, t);
-  g1.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
-  noise.connect(lp).connect(g1).connect(audioCtx.destination);
-  noise.start(t); noise.stop(t + 0.14);
-
-  const osc = audioCtx.createOscillator(); osc.type = 'sine';
-  osc.frequency.setValueAtTime(140, t);
-  osc.frequency.exponentialRampToValueAtTime(40, t + 0.12);
-  const g2 = audioCtx.createGain();
-  g2.gain.setValueAtTime(0.45, t);
-  g2.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
-  osc.connect(g2).connect(audioCtx.destination);
-  osc.start(t); osc.stop(t + 0.15);
-}
-function playReloadSound() {
-  if (!audioCtx) return;
-  const t = audioCtx.currentTime;
-  for (let k = 0; k < 2; k++) {
-    const osc = audioCtx.createOscillator(); osc.type = 'square';
-    osc.frequency.value = k === 0 ? 400 : 700;
-    const g = audioCtx.createGain();
-    g.gain.setValueAtTime(0.08, t + k * 0.35);
-    g.gain.exponentialRampToValueAtTime(0.001, t + k * 0.35 + 0.08);
-    osc.connect(g).connect(audioCtx.destination);
-    osc.start(t + k * 0.35); osc.stop(t + k * 0.35 + 0.09);
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
   }
+  if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
 }
-function playHitSound(head) {
-  if (!audioCtx) return;
-  const t = audioCtx.currentTime;
-  const osc = audioCtx.createOscillator(); osc.type = 'triangle';
-  osc.frequency.setValueAtTime(head ? 1400 : 900, t);
-  osc.frequency.exponentialRampToValueAtTime(head ? 700 : 500, t + 0.1);
-  const g = audioCtx.createGain();
-  g.gain.setValueAtTime(0.18, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-  osc.connect(g).connect(audioCtx.destination);
-  osc.start(t); osc.stop(t + 0.13);
+function playSfx(name, volume = 0.75) {
+  const url = SFX_URLS[name];
+  if (!url) return;
+  let pool = sfxPools.get(name);
+  if (!pool) {
+    pool = Array.from({length: 4}, () => {
+      const a = new Audio(url);
+      a.preload = 'auto';
+      a.volume = volume;
+      return a;
+    });
+    sfxPools.set(name, pool);
+  }
+  const audio = pool.find(a => a.paused || a.ended) || pool[0];
+  try {
+    audio.pause();
+    audio.currentTime = 0;
+    audio.volume = volume;
+    const p = audio.play();
+    if (p?.catch) p.catch(() => {});
+  } catch {}
 }
+function playShotSound(weapon = player.weapon) {
+  const sound = weapon === 'awp' ? 'sniper' :
+    (weapon === 'ak47' || weapon === 'm4a1') ? 'burst' : 'gunshot';
+  playSfx(sound, weapon === 'awp' ? 0.9 : 0.78);
+}
+function playReloadSound() { playSfx(player.ammo <= 0 ? 'empty' : 'reload', 0.65); }
+function playHitSound(head) { playSfx(head ? 'hitmarker' : 'bulletHit', head ? 0.7 : 0.55); }
 function playHurtSound() {
   if (!audioCtx) return;
   const t = audioCtx.currentTime;
@@ -427,7 +426,7 @@ function playHurtSound() {
   osc.frequency.setValueAtTime(220, t);
   osc.frequency.exponentialRampToValueAtTime(80, t + 0.2);
   const g = audioCtx.createGain();
-  g.gain.setValueAtTime(0.25, t);
+  g.gain.setValueAtTime(0.18, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
   osc.connect(g).connect(audioCtx.destination);
   osc.start(t); osc.stop(t + 0.25);
@@ -1164,7 +1163,7 @@ socket.on('playerMoved', (d) => {
 });
 
 socket.on('playerShot', (d) => {
-  if (d.id !== player.id) playShotSound();
+  if (d.id !== player.id) playShotSound(d.weapon || 'ak47');
 });
 
 socket.on('scores', (list) => updateScoreboard(list));
@@ -1214,6 +1213,7 @@ socket.on('skinEquipped', ({ weapon, weaponSkin }) => {
 socket.on('bought', ({ money, weapon, ammo, reserve, weaponSkin }) => {
   player.money = money; player.weapon = weapon; player.weaponSkin = weaponSkin || null;
   player.ammo = ammo; player.reserve = reserve;
+  playSfx('equip', 0.4);
   syncWeaponModel();
   updateHUD();
 });
@@ -1232,7 +1232,7 @@ socket.on('bombDefused', ({ by }) => {
 });
 
 socket.on('bombDropped', () => { hideBomb(); });
-socket.on('bombExploded', () => { hideBomb(); flashMessage('💥 Бомба взорвалась!'); });
+socket.on('bombExploded', () => { hideBomb(); playSfx('explosion', 0.95); flashMessage('💥 Бомба взорвалась!'); });
 
 socket.on('gameOver', ({ tScore, ctScore, winner }) => {
   document.getElementById('gameResult').textContent =
@@ -1404,7 +1404,7 @@ function tryShoot() {
   // Send the shot first so the server validates it before accepting a hit event.
   socket.emit('shoot');
 
-  playShotSound();
+  playShotSound(player.weapon);
   muzzleTimer = 0.05;
   muzzleFlashMat.opacity = 1;
   weaponParts.recoil = 1;
@@ -1557,6 +1557,7 @@ function resolveCollision(pos) {
 // ============================================================
 let lastT = performance.now();
 let lastBeepTime = 0;
+let lastFootstepTime = 0;
 let bobT = 0;
 
 function animate() {
@@ -1586,6 +1587,10 @@ function animate() {
       resolveCollision(pos);
       player.x = pos.x; player.z = pos.z;
       bobT += dt * 10;
+      if (isLocked && now - lastFootstepTime > (player.crouched ? 620 : (keys['ShiftLeft'] || keys['ShiftRight'] ? 330 : 460))) {
+        lastFootstepTime = now;
+        playSfx('footsteps', player.crouched ? 0.18 : 0.3);
+      }
     } else {
       bobT += dt * 3;
     }
