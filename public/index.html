@@ -1095,6 +1095,26 @@ function buildEnemyModel(team, name) {
   add(new THREE.BoxGeometry(0.2,0.035,0.23), helmetMat, 0,1.75,-0.02);
   add(new THREE.BoxGeometry(0.07,0.1,0.34), weaponMat, 0.3,1.22,-0.24);
   add(new THREE.BoxGeometry(0.045,0.045,0.32), weaponMat, 0.3,1.22,-0.55);
+  // Экипировка бойца: подсумки, бронепластины, наколенники и разгрузка.
+  const gearMat = new THREE.MeshStandardMaterial({ color: isT ? 0x3e3024 : 0x202d36, roughness: .94 });
+  const pouchMat = new THREE.MeshStandardMaterial({ color: isT ? 0x66503a : 0x43515a, roughness: .9 });
+  const rubberMat = new THREE.MeshStandardMaterial({ color: 0x171b1d, roughness: .96 });
+  add(new THREE.BoxGeometry(.42,.62,.2), gearMat, 0,.99,.245);
+  for(const side of [-1,1]) {
+    add(new THREE.BoxGeometry(.18,.2,.12), pouchMat, side*.25,1.04,.27);
+    add(new THREE.BoxGeometry(.16,.16,.1), pouchMat, side*.25,.78,.27);
+    add(new THREE.BoxGeometry(.29,.18,.08), rubberMat, side*.17,.48,.15);
+    add(new THREE.BoxGeometry(.27,.13,.34), rubberMat, side*.17,.09,-.015);
+    add(new THREE.BoxGeometry(.19,.22,.12), gearMat, side*.43,1.18,.04);
+  }
+  add(new THREE.BoxGeometry(.42,.48,.22), gearMat, 0,1.12,.29);
+  // Очки и гарнитура придают шлему читаемый силуэт.
+  const lensMat = new THREE.MeshStandardMaterial({ color: 0x17252a, roughness: .22, metalness: .45 });
+  for(const side of [-1,1]) {
+    add(new THREE.BoxGeometry(.105,.07,.035), lensMat, side*.085,1.69,-.17);
+    add(new THREE.BoxGeometry(.055,.13,.055), helmetMat, side*.22,1.7,.015);
+  }
+  add(new THREE.BoxGeometry(.3,.09,.13), gearMat, 0,1.48,-.12);
   const headHit = new THREE.Mesh(new THREE.SphereGeometry(0.24,8,6), new THREE.MeshBasicMaterial({ visible:false }));
   headHit.position.y = 1.68; g.add(headHit);
   const bodyHit = new THREE.Mesh(new THREE.BoxGeometry(0.9,1.2,0.55), new THREE.MeshBasicMaterial({ visible:false }));
