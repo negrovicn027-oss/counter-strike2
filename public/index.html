@@ -1958,9 +1958,9 @@ function animate() {
   }
 
   updatePerformance(now);
+  for (const mixer of enemyModelMixers) mixer.update(dt);
   if (composer && bloomEnabled) composer.render();
-  else for (const mixer of enemyModelMixers) mixer.update(delta);
-  renderer.render(scene, camera);
+  else renderer.render(scene, camera);
 }
 
 function updateTimers(now) {
