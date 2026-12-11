@@ -391,26 +391,54 @@ function initAudio() {
   if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
 }
 function playSfx(name, volume = 0.75) {
-  const url = SFX_URLS[name];
-  if (!url) return;
-  let pool = sfxPools.get(name);
-  if (!pool) {
-    pool = Array.from({length: 4}, () => {
-      const a = new Audio(url);
-      a.preload = 'auto';
-      a.volume = volume;
-      return a;
-    });
-    sfxPools.set(name, pool);
+  initAudio();
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  const master = audioCtx.createGain();
+  master.gain.setValueAtTime(Math.max(0.001, Math.min(1, volume)), t);
+  master.connect(audioCtx.destination);
+
+  const tone = (freq, duration, type = 'square', peak = 0.22, endFreq = null) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(1, endFreq), t + duration);
+    gain.gain.setValueAtTime(peak, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.connect(gain).connect(master);
+    osc.start(t); osc.stop(t + duration);
+  };
+  const noise = (duration, peak = 0.2, filterFreq = 1800) => {
+    const length = Math.max(1, Math.floor(audioCtx.sampleRate * duration));
+    const buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+    const src = audioCtx.createBufferSource();
+    const filter = audioCtx.createBiquadFilter();
+    const gain = audioCtx.createGain();
+    src.buffer = buffer; filter.type = 'lowpass'; filter.frequency.value = filterFreq;
+    gain.gain.setValueAtTime(peak, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    src.connect(filter).connect(gain).connect(master);
+    src.start(t); src.stop(t + duration);
+  };
+
+  switch (name) {
+    case 'gunshot': tone(115, 0.13, 'sawtooth', 0.5, 42); noise(0.12, 0.65, 1300); break;
+    case 'shotgun': tone(78, 0.24, 'sawtooth', 0.65, 28); noise(0.22, 0.8, 900); break;
+    case 'sniper': tone(90, 0.3, 'triangle', 0.7, 24); noise(0.26, 0.85, 750); break;
+    case 'burst': tone(135, 0.09, 'sawtooth', 0.42, 55); noise(0.08, 0.48, 1500); break;
+    case 'reload': tone(720, 0.045, 'square', 0.16, 360); setTimeout(() => { if (audioCtx) { const old = audioCtx; const osc = old.createOscillator(); const g = old.createGain(); osc.type='triangle'; osc.frequency.value=520; g.gain.setValueAtTime(0.12,old.currentTime); g.gain.exponentialRampToValueAtTime(0.001,old.currentTime+0.08); osc.connect(g).connect(old.destination); osc.start(); osc.stop(old.currentTime+0.08); } }, 110); break;
+    case 'empty': tone(180, 0.07, 'square', 0.22, 90); break;
+    case 'bulletHit': noise(0.07, 0.28, 2400); break;
+    case 'hitmarker': tone(1450, 0.055, 'sine', 0.28, 1100); tone(1900, 0.07, 'sine', 0.2, 1500); break;
+    case 'ricochet': tone(1250, 0.16, 'sine', 0.22, 2600); break;
+    case 'explosion': tone(65, 0.65, 'sawtooth', 0.7, 22); noise(0.58, 0.9, 520); break;
+    case 'equip': tone(460, 0.055, 'square', 0.16, 280); noise(0.045, 0.12, 3000); break;
+    case 'footsteps': noise(0.085, 0.18, 700); tone(95, 0.06, 'sine', 0.12, 55); break;
+    default: tone(440, 0.08, 'sine', 0.15, 220);
   }
-  const audio = pool.find(a => a.paused || a.ended) || pool[0];
-  try {
-    audio.pause();
-    audio.currentTime = 0;
-    audio.volume = volume;
-    const p = audio.play();
-    if (p?.catch) p.catch(() => {});
-  } catch {}
 }
 function playShotSound(weapon = player.weapon) {
   const sound = weapon === 'awp' ? 'sniper' :
