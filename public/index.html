@@ -193,6 +193,14 @@
   #deathOverlay h1 { color: #ff4444; } #gameOver h1 { color: #f0d78b; }
   #deathOverlay .spect { margin-top: 18px; font-size: 14px; color: #889; }
 
+  #pauseMenu { position:fixed; inset:0; z-index:60; display:none; align-items:center; justify-content:center; background:rgba(4,8,12,.82); backdrop-filter:blur(7px); }
+  #pauseMenu.show { display:flex; }
+  #pauseMenu .pause-card { width:min(440px, calc(100vw - 36px)); padding:34px; background:linear-gradient(145deg,#18212a,#0b1016); border:1px solid #59636b; box-shadow:0 24px 80px #000b; text-align:center; }
+  #pauseMenu h1 { margin:0 0 8px; color:#e8d6a0; letter-spacing:5px; font-size:32px; }
+  #pauseMenu p { color:#9aa6ad; margin:0 0 26px; font-size:13px; letter-spacing:2px; }
+  #pauseMenu button { width:100%; margin-top:10px; padding:14px 18px; border:1px solid #65717a; background:#202c36; color:#f3f3f3; font-weight:700; letter-spacing:1px; cursor:pointer; }
+  #pauseMenu button:hover { background:#354653; border-color:#d0b879; }
+  #pauseMenu button.pause-exit { border-color:#79564d; color:#f0b6a8; }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -278,6 +286,15 @@
 
   <div id="plantLabel">Удерживайте E</div>
   <div id="plantBar"><div id="plantFill"></div></div>
+</div>
+
+<div id="pauseMenu" aria-hidden="true">
+  <div class="pause-card">
+    <h1>ПАУЗА</h1>
+    <p>ИГРА ПРИОСТАНОВЛЕНА</p>
+    <button id="resumeGameBtn">ПРОДОЛЖИТЬ ИГРУ</button>
+    <button id="backToMenuBtn" class="pause-exit">ВЫЙТИ В ГЛАВНОЕ МЕНЮ</button>
+  </div>
 </div>
 
 <div id="scoreboard">
@@ -1390,7 +1407,39 @@ function flashMessage(text) {
 //  INPUT
 // ============================================================
 const keys = {};
+function openPauseMenu() {
+  if (!player.id || !player.alive || menu.style.display !== 'none') return;
+  document.exitPointerLock?.();
+  document.getElementById('pauseMenu').classList.add('show');
+  document.getElementById('pauseMenu').setAttribute('aria-hidden','false');
+}
+function closePauseMenu() {
+  document.getElementById('pauseMenu').classList.remove('show');
+  document.getElementById('pauseMenu').setAttribute('aria-hidden','true');
+  if (player.id && player.alive) canvas.requestPointerLock?.();
+}
+document.getElementById('resumeGameBtn').onclick = closePauseMenu;
+document.getElementById('backToMenuBtn').onclick = () => {
+  document.exitPointerLock?.();
+  document.getElementById('pauseMenu').classList.remove('show');
+  document.getElementById('pauseMenu').setAttribute('aria-hidden','true');
+  socket.disconnect();
+  player.id = null;
+  player.alive = true;
+  keys && Object.keys(keys).forEach(k => keys[k] = false);
+  hud.style.display = 'none';
+  menu.style.display = 'block';
+  showMenuView('mainPanel');
+};
+
 document.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && player.id && menu.style.display === 'none') {
+    e.preventDefault();
+    if (document.getElementById('pauseMenu').classList.contains('show')) closePauseMenu();
+    else openPauseMenu();
+    return;
+  }
+  if (document.getElementById('pauseMenu').classList.contains('show')) return;
   keys[e.code] = true;
   if (e.code === 'Tab') { e.preventDefault(); document.getElementById('scoreboard').classList.add('show'); }
   if (e.code === 'KeyB') toggleBuyMenu();
