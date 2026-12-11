@@ -346,6 +346,8 @@ import * as THREE from 'three';
 import { EffectComposer } from 'https://unpkg.com/three@0.160.0/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'https://unpkg.com/three@0.160.0/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'https://unpkg.com/three@0.160.0/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { GLTFLoader } from 'https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinnedModel } from 'https://unpkg.com/three@0.160.0/examples/jsm/utils/SkeletonUtils.js';
 
 // ============================================================
 //  КОНСТАНТЫ
@@ -1124,8 +1126,51 @@ buildWeaponModel('glock');
 // ============================================================
 const enemyGroups = new Map();
 
+// Licensed animated 3D character asset (Cesium Man, CC BY 4.0).
+// It is loaded once and cloned with its skeleton for every remote fighter.
+const enemyModelMixers = [];
+let enemyModelTemplate = null;
+let enemyModelLoadFailed = false;
+const enemyModelLoader = new GLTFLoader();
+enemyModelLoader.load(
+  'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb',
+  gltf => {
+    enemyModelTemplate = gltf;
+    for (const enemy of enemyGroups.values()) attachDetailedEnemyModel(enemy);
+  },
+  undefined,
+  error => { enemyModelLoadFailed = true; console.warn('3D fighter asset failed to load; using fallback model.', error); }
+);
+
+function attachDetailedEnemyModel(enemy) {
+  if (!enemyModelTemplate || enemy.group.userData.hasDetailedModel) return;
+  const model = cloneSkinnedModel(enemyModelTemplate.scene);
+  const bounds = new THREE.Box3().setFromObject(model);
+  const size = new THREE.Vector3();
+  bounds.getSize(size);
+  const scale = 1.82 / Math.max(size.y, 0.001);
+  model.scale.setScalar(scale);
+  const scaledBounds = new THREE.Box3().setFromObject(model);
+  model.position.y -= scaledBounds.min.y;
+  model.rotation.y = Math.PI;
+  model.traverse(object => {
+    if (object.isMesh) { object.castShadow = true; object.receiveShadow = true; }
+  });
+  enemy.group.add(model);
+  enemy.group.userData.hasDetailedModel = true;
+  enemy.placeholder.visible = false;
+  if (enemyModelTemplate.animations?.length) {
+    const mixer = new THREE.AnimationMixer(model);
+    const clip = enemyModelTemplate.animations[0];
+    mixer.clipAction(clip).play();
+    enemyModelMixers.push(mixer);
+  }
+}
+
 function buildEnemyModel(team, name) {
   const g = new THREE.Group();
+  const placeholder = new THREE.Group();
+  g.add(placeholder);
   const isT = team === 'T';
   const uniform = new THREE.MeshStandardMaterial({ color: isT ? 0x806044 : 0x344c62, roughness: 0.92 });
   const vestMat = new THREE.MeshStandardMaterial({ color: isT ? 0x4b3828 : 0x26343e, roughness: 0.88 });
@@ -1135,7 +1180,7 @@ function buildEnemyModel(team, name) {
   const weaponMat = new THREE.MeshStandardMaterial({ color: 0x202426, roughness: 0.42, metalness: 0.62 });
   const add = (geometry, material, x, y, z) => {
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(x,y,z); mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh);
+    mesh.position.set(x,y,z); mesh.castShadow = true; mesh.receiveShadow = true; placeholder.add(mesh);
     return mesh;
   };
   add(new THREE.BoxGeometry(0.68,1.05,0.4), uniform, 0,0.96,0);
@@ -1185,7 +1230,9 @@ function buildEnemyModel(team, name) {
   const ntex = new THREE.CanvasTexture(nc);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map:ntex, transparent:true }));
   sprite.position.y = 2.25; sprite.scale.set(1.6,0.4,1); g.add(sprite);
-  return { group:g, headHit, bodyHit, name, team };
+  const enemy = { group:g, headHit, bodyHit, name, team, placeholder };
+  attachDetailedEnemyModel(enemy);
+  return enemy;
 }
 let bombVisual = null;
 function showBomb(x, z) {
@@ -1912,7 +1959,8 @@ function animate() {
 
   updatePerformance(now);
   if (composer && bloomEnabled) composer.render();
-  else renderer.render(scene, camera);
+  else for (const mixer of enemyModelMixers) mixer.update(delta);
+  renderer.render(scene, camera);
 }
 
 function updateTimers(now) {
