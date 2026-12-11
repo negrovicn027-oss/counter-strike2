@@ -615,7 +615,34 @@ function makeTexture(type) {
   const roughnessMap = new THREE.CanvasTexture(roughCanvas);
   roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
   roughnessMap.anisotropy = map.anisotropy;
-  const result = { map, roughnessMap };
+
+  // Tangent-space normal map derived from the procedural surface-height field.
+  // This adds real per-pixel light response instead of relying on flat color noise.
+  const normalCanvas = document.createElement('canvas');
+  normalCanvas.width = normalCanvas.height = TEXTURE_SIZE;
+  const normalCtx = normalCanvas.getContext('2d');
+  const normalImage = normalCtx.createImageData(TEXTURE_SIZE, TEXTURE_SIZE);
+  const heightData = roughImage.data;
+  for (let y = 0; y < TEXTURE_SIZE; y++) {
+    for (let x = 0; x < TEXTURE_SIZE; x++) {
+      const i = (y * TEXTURE_SIZE + x) * 4;
+      const l = heightData[(y * TEXTURE_SIZE + ((x - 1 + TEXTURE_SIZE) % TEXTURE_SIZE)) * 4];
+      const r = heightData[(y * TEXTURE_SIZE + ((x + 1) % TEXTURE_SIZE)) * 4];
+      const u = heightData[((y - 1 + TEXTURE_SIZE) % TEXTURE_SIZE) * TEXTURE_SIZE * 4 + x * 4];
+      const d = heightData[((y + 1) % TEXTURE_SIZE) * TEXTURE_SIZE * 4 + x * 4];
+      const nx = (l - r) * 0.035, ny = (u - d) * 0.035;
+      const inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+      normalImage.data[i] = (nx * inv * 0.5 + 0.5) * 255;
+      normalImage.data[i + 1] = (ny * inv * 0.5 + 0.5) * 255;
+      normalImage.data[i + 2] = (inv * 0.5 + 0.5) * 255;
+      normalImage.data[i + 3] = 255;
+    }
+  }
+  normalCtx.putImageData(normalImage, 0, 0);
+  const normalMap = new THREE.CanvasTexture(normalCanvas);
+  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.anisotropy = map.anisotropy;
+  const result = { map, roughnessMap, normalMap };
   textureCache.set(type, result);
   return result;
 }
@@ -625,8 +652,10 @@ function standardMaterial(type, options = {}) {
   return new THREE.MeshStandardMaterial({
     map: tex.map,
     roughnessMap: tex.roughnessMap,
+    normalMap: tex.normalMap,
+    normalScale: new THREE.Vector2(type === 'sand' ? 0.42 : 0.62, type === 'sand' ? 0.42 : 0.62),
     bumpMap: tex.roughnessMap,
-    bumpScale: type === 'sand' ? 0.035 : 0.055,
+    bumpScale: type === 'sand' ? 0.018 : 0.028,
     roughness: type === 'metal' ? 0.42 : 0.9,
     metalness: type === 'metal' ? 0.72 : 0.02,
     ...options
@@ -642,11 +671,36 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.0;
+renderer.useLegacyLights = false;
 renderer.shadowMap.enabled = !LOW_END;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearColor(0xb9c3c8, 1);
+
+// Outdoor equirectangular image-based lighting for physically based materials.
+const environmentCanvas = document.createElement('canvas');
+environmentCanvas.width = 1024; environmentCanvas.height = 512;
+const envCtx = environmentCanvas.getContext('2d');
+const envGradient = envCtx.createLinearGradient(0, 0, 0, 512);
+envGradient.addColorStop(0, '#47718e');
+envGradient.addColorStop(0.38, '#a8b7b8');
+envGradient.addColorStop(0.53, '#d7c8a7');
+envGradient.addColorStop(0.68, '#8c8069');
+envGradient.addColorStop(1, '#403b32');
+envCtx.fillStyle = envGradient; envCtx.fillRect(0, 0, 1024, 512);
+const sunGlow = envCtx.createRadialGradient(760, 190, 4, 760, 190, 130);
+sunGlow.addColorStop(0, 'rgba(255,235,190,.9)');
+sunGlow.addColorStop(.12, 'rgba(255,220,170,.32)');
+sunGlow.addColorStop(1, 'rgba(255,220,170,0)');
+envCtx.fillStyle = sunGlow; envCtx.fillRect(620, 50, 280, 280);
+const environmentMap = new THREE.CanvasTexture(environmentCanvas);
+environmentMap.mapping = THREE.EquirectangularReflectionMapping;
+environmentMap.colorSpace = THREE.SRGBColorSpace;
+environmentMap.needsUpdate = true;
 
 const scene = new THREE.Scene();
+scene.environment = environmentMap;
+scene.environmentIntensity = 0.72;
 scene.fog = new THREE.Fog(0xc9c1aa, 48, 210);
 
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 500);
@@ -664,11 +718,11 @@ const sky = new THREE.Mesh(
 );
 scene.add(sky);
 
-scene.add(new THREE.HemisphereLight(0xd8e8ff, 0x75634b, 0.92));
-scene.add(new THREE.AmbientLight(0x77716a, 0.34));
-const fillLight = new THREE.DirectionalLight(0xc4d8e8, 0.42);
+scene.add(new THREE.HemisphereLight(0xd8e8ff, 0x75634b, 0.58));
+scene.add(new THREE.AmbientLight(0x77716a, 0.16));
+const fillLight = new THREE.DirectionalLight(0xc4d8e8, 0.28);
 fillLight.position.set(42, 28, 35); scene.add(fillLight);
-const sun = new THREE.DirectionalLight(0xffe1b2, 2.0);
+const sun = new THREE.DirectionalLight(0xffe1b2, 3.1);
 sun.position.set(-35, 65, -25);
 sun.castShadow = true;
 sun.shadow.mapSize.set(LOW_END ? 1024 : 2048, LOW_END ? 1024 : 2048);
@@ -690,6 +744,7 @@ const floorMat = standardMaterial('sand');
 floorMat.map.repeat.set(8, 8);
 floorMat.roughnessMap.repeat.set(8, 8);
 floorMat.bumpMap.repeat.set(8, 8);
+floorMat.normalMap.repeat.set(8, 8);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(84, 84), floorMat);
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
